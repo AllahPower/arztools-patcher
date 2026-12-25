@@ -4,6 +4,10 @@ export function formatBytes(size: number): string {
   return `${(size / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+export function formatCount(value: number): string {
+  return value.toLocaleString('ru-RU');
+}
+
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value);

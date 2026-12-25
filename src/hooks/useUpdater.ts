@@ -15,6 +15,7 @@ export function useUpdater(regionId: RegionId) {
   const [offlineError, setOfflineError] = useState<string | null>(null);
   const [offlineLoading, setOfflineLoading] = useState(true);
   const versionRequestRef = useRef(0);
+  const offlineRequestRef = useRef(0);
 
   const refreshVersion = useCallback(async () => {
     const requestId = ++versionRequestRef.current;
@@ -33,14 +34,18 @@ export function useUpdater(regionId: RegionId) {
   }, [regionId]);
 
   const refreshOffline = useCallback(async () => {
+    const requestId = ++offlineRequestRef.current;
     setOfflineLoading(true);
     setOfflineError(null);
     try {
-      setOffline(await fetchOfflineStatus());
+      const status = await fetchOfflineStatus();
+      if (requestId === offlineRequestRef.current) setOffline(status);
     } catch (error) {
-      setOfflineError(error instanceof Error ? error.message : String(error));
+      if (requestId === offlineRequestRef.current) {
+        setOfflineError(error instanceof Error ? error.message : String(error));
+      }
     } finally {
-      setOfflineLoading(false);
+      if (requestId === offlineRequestRef.current) setOfflineLoading(false);
     }
   }, []);
 
