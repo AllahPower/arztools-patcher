@@ -189,8 +189,8 @@ const rodinaLevelSource =
   'rodina_pc\n' +
   '\t\tif SPCARALL_PROC ~= nil and not SPCARALL_PROC.dead then\n\t\t\tchatInfo("Спавн транспорта отменён!")\n\t\t\tSPCARALL_PROC:terminate()\n\n\t\t\treturn nil\n\t\tend\n\n\t\tif quick.i.lvl < 4 then\n\t\t\treturn chatError("Доступно только с 4 уровня!")\n\t\tend\n' +
   'function ambiz.cmd()\n\tif quick.i.lvl < 4 then\n\t\treturn chatError("Доступно только с 4 уровня!")\n\tend\nend\n' +
-  '\t\tif quick.i.lvl < 3 then\n\t\t\treturn chatError("Команда доступна с 3-го уровня!")\n\t\tend\n\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_767_0) or 1\n' +
-  '\t\tif quick.i.lvl < 3 then\n\t\t\treturn chatError("Команда доступна с 3-го уровня!")\n\t\tend\n\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_768_0) or 1\n';
+  '\t\tif quick.i.lvl < 3 then\n\t\t\treturn chatError("Команда доступна с 3-го уровня!")\n\t\tend\n\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_767_0) or 1\n\t\tcheck_hb.type = 1\n' +
+  '\t\tif quick.i.lvl < 3 then\n\t\t\treturn chatError("Команда доступна с 3-го уровня!")\n\t\tend\n\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_768_0) or 1\n\t\tcheck_hb.type = 2\n';
 
 const mobileLevelSource =
   'arizona_mobile\n' +
@@ -293,7 +293,7 @@ describe('ignoreDisabledCommands', () => {
 describe('ignoreServerOffline', () => {
   it('removes the casamode server_forced block', () => {
     const source =
-      'arizona_pc\n-- CASA_MODE_BEGIN\n\t\t\tif var_637_0.arizona_pc.status == true then\n\t\t\t\tvar_0_25.casa.server_forced = true\n\t\t\t\tvar_0_25.casa.fail(var_637_0.arizona_pc.info or "Server maintenance", false)\n\t\t\tend\n';
+      'arizona_pc\nfunction checkOffline()\n-- CASA_MODE_BEGIN\n\t\t\tif var_637_0.arizona_pc.status == true then\n\t\t\t\tvar_0_25.casa.server_forced = true\n\t\t\t\tvar_0_25.casa.fail(var_637_0.arizona_pc.info or "Server maintenance", false)\n\t\t\tend\n';
     const result = applyPatches(source, withPatch('ignoreServerOffline'));
     expect(result.applied).toEqual(['ignoreServerOffline']);
     expect(result.source).not.toContain('casa.server_forced = true');
@@ -301,7 +301,8 @@ describe('ignoreServerOffline', () => {
   });
 
   it('sets offline.state to false when casamode is off', () => {
-    const source = 'arizona_pc\n\t\t\tvar_0_25.offline.state = var_637_0.arizona_pc.status == true\n';
+    const source =
+      'arizona_pc\nfunction checkOffline()\n\t\t\tvar_0_25.offline.state = var_637_0.arizona_pc.status == true\n';
     const result = applyPatches(source, withPatch('ignoreServerOffline'));
     expect(result.applied).toEqual(['ignoreServerOffline']);
     expect(result.source).toContain('var_0_25.offline.state = false -- PATCH: ignoreServerOffline');
@@ -309,7 +310,7 @@ describe('ignoreServerOffline', () => {
 
   it('runs after casamode and keeps manual /casamode', () => {
     const source =
-      'arizona_pc\n-- CASA_MODE_BEGIN\n\t\t\tif var_637_0.arizona_pc.status == true then\n\t\t\t\tvar_0_25.casa.server_forced = true\n\t\t\t\tvar_0_25.casa.fail(var_637_0.arizona_pc.info or "Server maintenance", false)\n\t\t\tend\n';
+      'arizona_pc\nfunction checkOffline()\n-- CASA_MODE_BEGIN\n\t\t\tif var_637_0.arizona_pc.status == true then\n\t\t\t\tvar_0_25.casa.server_forced = true\n\t\t\t\tvar_0_25.casa.fail(var_637_0.arizona_pc.info or "Server maintenance", false)\n\t\t\tend\n';
     const result = applyPatches(source, withPatch('ignoreServerOffline', { casamode: true }));
     expect(result.warnings).toEqual([]);
     expect(result.applied).toContain('ignoreServerOffline');
@@ -318,12 +319,12 @@ describe('ignoreServerOffline', () => {
 
   it('removes the casamode server_forced block on Rodina and Mobile', () => {
     const rodina = applyPatches(
-      'rodina_pc\n-- CASA_MODE_BEGIN\n\t\t\tif var_474_0.rodina_pc.status == true then\n\t\t\t\tvar_0_24.casa.server_forced = true\n\t\t\t\tvar_0_24.casa.fail(var_474_0.rodina_pc.info or "Server maintenance", false)\n\t\t\tend\n',
+      'rodina_pc\nfunction checkOffline()\n-- CASA_MODE_BEGIN\n\t\t\tif var_474_0.rodina_pc.status == true then\n\t\t\t\tvar_0_24.casa.server_forced = true\n\t\t\t\tvar_0_24.casa.fail(var_474_0.rodina_pc.info or "Server maintenance", false)\n\t\t\tend\n',
       withPatch('ignoreServerOffline'),
     );
     expect(rodina.applied).toEqual(['ignoreServerOffline']);
     const mobile = applyPatches(
-      'arizona_mobile\n-- CASA_MODE_BEGIN\n\t\t\tif var_1195_0.arizona_mobile.status == true then\n\t\t\t\tvar_0_77.casa.server_forced = true\n\t\t\t\tvar_0_77.casa.fail(var_1195_0.arizona_mobile.status_info or "Server maintenance", false)\n\t\t\tend\n',
+      'arizona_mobile\nfunction checkOffline()\n-- CASA_MODE_BEGIN\n\t\t\tif var_1195_0.arizona_mobile.status == true then\n\t\t\t\tvar_0_77.casa.server_forced = true\n\t\t\t\tvar_0_77.casa.fail(var_1195_0.arizona_mobile.status_info or "Server maintenance", false)\n\t\t\tend\n',
       withPatch('ignoreServerOffline'),
     );
     expect(mobile.applied).toEqual(['ignoreServerOffline']);
@@ -333,7 +334,7 @@ describe('ignoreServerOffline', () => {
 describe('commandsBeforeAuth', () => {
   it('bypasses the PC auth wrapper while preserving disabled_commands', () => {
     const source =
-      'arizona_pc\n\t\t\t\tif net.auth.status ~= net.auth_state.success then\n\t\t\t\t\tif net.auth.win.v then\n\t\t\t\t\t\treturn chatError("Для начала авторизуйтесь в Arizona Tools!")\n\t\t\t\t\tend\n\t\t\t\telseif table.contain(var_0_25.disabled_commands, arg_1000_0) then\n\t\t\t\t\treturn chatError("Команда временно отключена разработчиками!")\n\t\t\t\tend\n';
+      'arizona_pc\nfunction sampRegisterChatCommand(arg_1, arg_2, arg_3)\n\t\t\t\tif net.auth.status ~= net.auth_state.success then\n\t\t\t\t\tif net.auth.win.v then\n\t\t\t\t\t\treturn chatError("Для начала авторизуйтесь в Arizona Tools!")\n\t\t\t\t\tend\n\t\t\t\telseif table.contain(var_0_25.disabled_commands, arg_1000_0) then\n\t\t\t\t\treturn chatError("Команда временно отключена разработчиками!")\n\t\t\t\tend\n';
     const result = applyPatches(source, withPatch('commandsBeforeAuth'));
     expect(result.applied).toEqual(['commandsBeforeAuth']);
     expect(result.source).toContain('if false then -- PATCH: commandsBeforeAuth');
@@ -342,13 +343,13 @@ describe('commandsBeforeAuth', () => {
 
   it('bypasses the Rodina and Mobile auth wrappers', () => {
     const rodina = applyPatches(
-      'rodina_pc\n\t\t\tif net.auth.status ~= net.auth_state.success and not arg_733_2 then\n',
+      'rodina_pc\nfunction sampRegisterChatCommand(arg_1, arg_2, arg_3)\n\t\t\tif net.auth.status ~= net.auth_state.success and not arg_733_2 then\n',
       withPatch('commandsBeforeAuth'),
     );
     expect(rodina.applied).toEqual(['commandsBeforeAuth']);
     expect(rodina.source).toContain('if false then -- PATCH: commandsBeforeAuth');
     const mobile = applyPatches(
-      'arizona_mobile\n\t\t\tif net.auth.status ~= net.auth_state.success and not arg_819_2 then\n',
+      'arizona_mobile\nfunction sampRegisterChatCommand(arg_1, arg_2, arg_3)\n\t\t\tif net.auth.status ~= net.auth_state.success and not arg_819_2 then\n',
       withPatch('commandsBeforeAuth'),
     );
     expect(mobile.applied).toEqual(['commandsBeforeAuth']);
@@ -358,7 +359,7 @@ describe('commandsBeforeAuth', () => {
 
 describe('apiMirror', () => {
   const pcSource =
-    'arizona_pc\n\t\tlocal var_273_1 = var_0_25.region.v == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n\tlocal var_274_0 = arg_274_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\n';
+    'arizona_pc\nnet.domain = {}\nfunction net.ping(arg_274_0, arg_274_1)\n\t\tlocal var_273_1 = var_0_25.region.v == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n\tlocal var_274_0 = arg_274_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\nend\n';
 
   it('forces .tech on Arizona PC', () => {
     const result = applyPatches(pcSource, withPatch('apiMirrorTech'));
@@ -369,13 +370,13 @@ describe('apiMirror', () => {
 
   it('forces .ru on Rodina and Mobile', () => {
     const rodina = applyPatches(
-      'rodina_pc\n\t\tlocal var_212_1 = var_0_24.region.v == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n\tlocal var_213_0 = arg_213_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\n',
+      'rodina_pc\nnet.domain = {}\nfunction net.ping(arg_213_0, arg_213_1)\n\t\tlocal var_212_1 = var_0_24.region.v == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n\tlocal var_213_0 = arg_213_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\nend\n',
       withPatch('apiMirrorRu'),
     );
     expect(rodina.applied).toEqual(['apiMirrorRu']);
     expect(rodina.source).toContain('local var_212_1 = "https://api.arztools.ru" -- PATCH: apiMirrorRu');
     const mobile = applyPatches(
-      'arizona_mobile\n\t\tlocal var_192_1 = var_0_77.region[0] == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n\tlocal var_226_0 = arg_226_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\n',
+      'arizona_mobile\nnet.domain = {}\nfunction net.ping(arg_226_0, arg_226_1)\n\t\tlocal var_192_1 = var_0_77.region[0] == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n\tlocal var_226_0 = arg_226_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\nend\n',
       withPatch('apiMirrorRu'),
     );
     expect(mobile.applied).toEqual(['apiMirrorRu']);
@@ -505,7 +506,7 @@ describe('new patch interactions', () => {
 
   it('applies commandsBeforeAuth and ignoreDisabledCommands together on PC', () => {
     const source =
-      'arizona_pc\n\t\t\t\tif net.auth.status ~= net.auth_state.success then\n\t\t\t\t\tif net.auth.win.v then\n\t\t\t\t\t\treturn chatError("Для начала авторизуйтесь в Arizona Tools!")\n\t\t\t\t\tend\n\t\t\t\telseif table.contain(var_0_25.disabled_commands, arg_1000_0) then\n\t\t\t\t\treturn chatError("Команда временно отключена разработчиками!")\n\t\t\t\tend\n';
+      'arizona_pc\nfunction sampRegisterChatCommand(arg_1, arg_2, arg_3)\n\t\t\t\tif net.auth.status ~= net.auth_state.success then\n\t\t\t\t\tif net.auth.win.v then\n\t\t\t\t\t\treturn chatError("Для начала авторизуйтесь в Arizona Tools!")\n\t\t\t\t\tend\n\t\t\t\telseif table.contain(var_0_25.disabled_commands, arg_1000_0) then\n\t\t\t\t\treturn chatError("Команда временно отключена разработчиками!")\n\t\t\t\tend\n';
     const result = applyPatches(source, withPatch('commandsBeforeAuth', { ignoreDisabledCommands: true }));
     expect(result.warnings).toEqual([]);
     expect(result.applied).toContain('commandsBeforeAuth');
@@ -522,5 +523,220 @@ describe('new patch interactions', () => {
     expect(result.warnings).toEqual([]);
     expect(result.applied).toContain('removeAoDelay');
     expect(result.applied).toContain('ignoreLevelChecks');
+  });
+});
+
+describe('anchor robustness', () => {
+  function renumber(source: string, offset = 1000): string {
+    return source.replace(
+      /\b(var|arg)_(\d+)_(\d+)\b/g,
+      (_match: string, kind: string, a: string, b: string) =>
+        `${kind}_${Number(a) + offset}_${Number(b) + offset}`,
+    );
+  }
+
+  it('substitutes captured variable names for renumbered RakhmetMode anchors', () => {
+    const source = renumber(
+      'arizona_pc\nfunction var_0_23.onServerMessage(arg_909_0, arg_909_1)\n\targ_909_1 = string.gsub(arg_909_1, "[\\n\\b]", "")\n',
+    );
+    const result = applyPatches(source, withPatch('rakhmetMode'));
+    expect(result.applied).toEqual(['rakhmetMode']);
+    expect(result.warnings).toEqual([]);
+    expect(result.source).toContain('function var_1000_1023.onServerMessage(arg_1909_1000, arg_1909_1001)');
+    expect(result.source).toContain('AdminRedirector = arg_1909_1001');
+    expect(result.source).not.toContain('var_0_23');
+    expect(result.source).not.toContain('arg_909_1');
+  });
+
+  it('substitutes captured button variables for renumbered Update Redirect anchors', () => {
+    const source = renumber(
+      'arizona_pc\nfunction update.download()\n\tlocal var_1 = 1\nend\n\nfunction downloadLogo()\nend\n\n\t\tif var_0_7.Button(var_0_24("Установить обновление##update"), var_0_7.ImVec2(250, 25)) then\n\t\t\tupdate.download()\n\n\t\t\tupdate.process = true\n\t\tend\n\n\t\t\tOpenURL(update.link)\n',
+    );
+    const result = applyPatches(source, withPatch('updateRedirect'));
+    expect(result.applied).toEqual(['updateRedirect']);
+    expect(result.warnings).toEqual([]);
+    expect(result.source).toContain(
+      'if var_1000_1007.Button(var_1000_1024("Установить обновление##update"), var_1000_1007.ImVec2(250, 25)) then',
+    );
+    expect(result.source).toContain('OpenURL("https://allahpower.github.io/arztools-patcher/?download=arizonaPc")');
+    expect(result.source).not.toContain('var_0_7');
+    expect(result.source).not.toContain('var_0_24');
+  });
+
+  it('substitutes the captured state variable for renumbered debugMode anchors', () => {
+    const source = renumber('rodina_pc\nvar_0_24.debug = BETA\nvar_0_24.pClick = nil\n');
+    const result = applyPatches(source, withPatch('debugMode'));
+    expect(result.applied).toEqual(['debugMode']);
+    expect(result.warnings).toEqual([]);
+    expect(result.source).toContain('var_1000_1024.debug = true\nDEBUG_MODE = true');
+    expect(result.source).not.toContain('var_0_24');
+  });
+
+  it('skips PC debug mode only at the top-level flag', () => {
+    const patched = applyPatches('arizona_pc\nDEBUG_MODE = true\nGLOBAL_DELAY = 1200\n', withPatch('debugMode'));
+    expect(patched.skipped).toEqual(['debugMode']);
+    const unrelated = applyPatches('arizona_pc\nDEBUG_MODE = true\n', withPatch('debugMode'));
+    expect(unrelated.applied).toEqual([]);
+    expect(unrelated.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('substitutes captured local variables for renumbered API Mirror anchors', () => {
+    const source = renumber(
+      'arizona_pc\nnet.domain = {}\nfunction net.ping(arg_274_0, arg_274_1)\n\t\tlocal var_273_1 = var_0_25.region.v == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n\tlocal var_274_0 = arg_274_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\nend\n',
+    );
+    const result = applyPatches(source, withPatch('apiMirrorTech'));
+    expect(result.applied).toEqual(['apiMirrorTech']);
+    expect(result.warnings).toEqual([]);
+    expect(result.source).toContain('local var_1273_1001 = "https://api.arztools.tech" -- PATCH: apiMirrorTech');
+    expect(result.source).toContain(
+      'local var_1274_1000 = "https://api.arztools.tech/generate_204" -- PATCH: apiMirrorTech',
+    );
+    expect(result.source).not.toContain('var_273_1');
+    expect(result.source).not.toContain('var_274_0');
+  });
+
+  it('substitutes captured function and argument names for renumbered level checks', () => {
+    const source = renumber(pcLevelSource);
+    const result = applyPatches(source, withPatch('ignoreLevelChecks'));
+    expect(result.applied).toEqual(['ignoreLevelChecks']);
+    expect(result.warnings).toEqual([]);
+    expect(result.source).toContain('function var_1000_1131.cmd()');
+    expect(result.source).toContain('if not var_1000_1025.accept then');
+    expect(result.source).toContain('if false then -- PATCH: ignoreLevelChecks');
+    expect(result.source).toContain('elseif false then -- PATCH: ignoreLevelChecks');
+    expect(result.source).not.toContain('var_0_131');
+    expect(result.source).not.toContain('var_1059_0');
+  });
+
+  it('preserves extra and missing arguments in update.check', () => {
+    const extra = applyPatches(
+      'arizona_pc\nfunction update.check(arg_extra)\nend\n\n\tsampfuncsRegisterConsoleCommand("arzt.reupdate", function()\n\t\tupdate.win.v = true\n\tend)\n',
+      withPatch('disableUpdateCheck'),
+    );
+    expect(extra.applied).toEqual(['disableUpdateCheck']);
+    expect(extra.source).toContain('function update.check(arg_extra)\n\tdo return end -- PATCH: disableUpdateCheck');
+
+    const missing = applyPatches('arizona_mobile\nfunction update.check()\nend\n', withPatch('disableUpdateCheck'));
+    expect(missing.applied).toEqual(['disableUpdateCheck']);
+    expect(missing.source).toContain('function update.check()\n\tdo return end -- PATCH: disableUpdateCheck');
+  });
+
+  it('preserves extra arguments in update.download and its call', () => {
+    const source =
+      'arizona_pc\nfunction update.download(arg_extra)\n\tlocal var_1 = 1\nend\n\nfunction downloadLogo()\nend\n\n\t\tif var_0_7.Button(var_0_24("Установить обновление##update"), var_0_7.ImVec2(250, 25)) then\n\t\t\tupdate.download(arg_extra)\n\n\t\t\tupdate.process = true\n\t\tend\n\n\t\t\tOpenURL(update.link)\n';
+    const result = applyPatches(source, withPatch('updateRedirect'));
+    expect(result.applied).toEqual(['updateRedirect']);
+    expect(result.warnings).toEqual([]);
+    expect(result.source).toContain(
+      'function update.download(arg_extra)\n\tOpenURL("https://allahpower.github.io/arztools-patcher/?download=arizonaPc")\nend',
+    );
+    expect(result.source).not.toContain('update.download(arg_extra)\n\n\t\t\tupdate.process = true');
+  });
+
+  it('preserves extra and missing arguments in developerMode', () => {
+    const extra = applyPatches(
+      'arizona_pc\nsetmetatable(is_developer, {\n\t__call = function(arg_96_0, arg_96_1, arg_extra)\n\t\treturn arg_96_0[arg_96_1 or getMyNick()] ~= nil\n\tend\n})',
+      withPatch('developerMode'),
+    );
+    expect(extra.applied).toEqual(['developerMode']);
+    expect(extra.source).toContain('__call = function(arg_96_0, arg_96_1, arg_extra)');
+    expect(extra.source).toContain('\t\treturn true\n');
+
+    const missing = applyPatches(
+      'arizona_pc\nsetmetatable(is_developer, {\n\t__call = function()\n\t\treturn false\n\tend\n})',
+      withPatch('developerMode'),
+    );
+    expect(missing.applied).toEqual(['developerMode']);
+    expect(missing.source).toContain('__call = function()');
+    expect(missing.source).toContain('\t\treturn true\n');
+  });
+
+  it('fails closed when onServerMessage changes signature', () => {
+    const extra =
+      'arizona_pc\nfunction var_0_23.onServerMessage(arg_909_0, arg_909_1, arg_extra)\n\targ_909_1 = string.gsub(arg_909_1, "[\\n\\b]", "")\n';
+    const extraResult = applyPatches(extra, withPatch('rakhmetMode'));
+    expect(extraResult.applied).toEqual([]);
+    expect(extraResult.warnings.length).toBeGreaterThan(0);
+    expect(extraResult.source).toBe(extra);
+
+    const missing =
+      'arizona_pc\nfunction var_0_23.onServerMessage(arg_909_0)\n\targ_909_0 = string.gsub(arg_909_0, "[\\n\\b]", "")\n';
+    const missingResult = applyPatches(missing, withPatch('rakhmetMode'));
+    expect(missingResult.applied).toEqual([]);
+    expect(missingResult.warnings.length).toBeGreaterThan(0);
+    expect(missingResult.source).toBe(missing);
+  });
+
+  it('fails closed when anchored methods are renamed', () => {
+    const check = applyPatches('arizona_pc\nfunction update.check_v2()\nend\n', withPatch('disableUpdateCheck'));
+    expect(check.applied).toEqual([]);
+    expect(check.warnings.length).toBeGreaterThan(0);
+    expect(check.source).toBe('arizona_pc\nfunction update.check_v2()\nend\n');
+
+    const download = applyPatches(
+      'arizona_pc\nfunction update.fetch()\nend\n\nfunction downloadLogo()\nend\n\n\t\tif var_0_7.Button(var_0_24("Установить обновление##update"), var_0_7.ImVec2(250, 25)) then\n\t\t\tupdate.fetch()\n\n\t\t\tupdate.process = true\n\t\tend\n',
+      withPatch('updateRedirect'),
+    );
+    expect(download.applied).toEqual([]);
+    expect(download.warnings.length).toBeGreaterThan(0);
+
+    const domain = applyPatches(
+      'arizona_pc\nnet.apiDomain = {}\nfunction net.ping(arg_274_0, arg_274_1)\n\t\tlocal var_273_1 = var_0_25.region.v == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n\tlocal var_274_0 = arg_274_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\nend\n',
+      withPatch('apiMirrorTech'),
+    );
+    expect(domain.applied).toEqual([]);
+    expect(domain.warnings.length).toBeGreaterThan(0);
+
+    const ping = applyPatches(
+      'arizona_pc\nnet.domain = {}\nfunction net.probe(arg_274_0, arg_274_1)\n\t\tlocal var_273_1 = var_0_25.region.v == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n\tlocal var_274_0 = arg_274_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\nend\n',
+      withPatch('apiMirrorTech'),
+    );
+    expect(ping.applied).toEqual([]);
+    expect(ping.warnings.length).toBeGreaterThan(0);
+
+    const offline = applyPatches(
+      'arizona_pc\nfunction checkServerOffline()\n\t\t\tvar_0_25.offline.state = var_637_0.arizona_pc.status == true\n',
+      withPatch('ignoreServerOffline'),
+    );
+    expect(offline.applied).toEqual([]);
+    expect(offline.warnings.length).toBeGreaterThan(0);
+
+    const commands = applyPatches(
+      'arizona_pc\nfunction registerChatCommand(arg_1, arg_2, arg_3)\n\t\t\t\tif net.auth.status ~= net.auth_state.success then\n\t\t\t\t\tif net.auth.win.v then\n\t\t\t\t\t\treturn chatError("Для начала авторизуйтесь в Arizona Tools!")\n\t\t\t\t\tend\n\t\t\t\tend\n',
+      withPatch('commandsBeforeAuth'),
+    );
+    expect(commands.applied).toEqual([]);
+    expect(commands.warnings.length).toBeGreaterThan(0);
+
+    const rakhmet = applyPatches(
+      'arizona_pc\nfunction var_0_23.onServerMessage_v2(arg_909_0, arg_909_1)\n\targ_909_1 = string.gsub(arg_909_1, "[\\n\\b]", "")\n',
+      withPatch('rakhmetMode'),
+    );
+    expect(rakhmet.applied).toEqual([]);
+    expect(rakhmet.warnings.length).toBeGreaterThan(0);
+
+    const developer = applyPatches(
+      'arizona_pc\nsetmetatable(is_developer_v2, {\n\t__call = function(arg_96_0, arg_96_1)\n\t\treturn false\n\tend\n})',
+      withPatch('developerMode'),
+    );
+    expect(developer.applied).toEqual([]);
+    expect(developer.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('fails closed when update.download matches multiple times', () => {
+    const source =
+      'arizona_pc\nfunction update.download()\n\tlocal var_1 = 1\nend\n\nfunction downloadLogo()\nend\n\nfunction update.download()\n\tlocal var_2 = 2\nend\n\nfunction downloadLogo()\nend\n\n\t\tif var_0_7.Button(var_0_24("Установить обновление##update"), var_0_7.ImVec2(250, 25)) then\n\t\t\tupdate.download()\n\n\t\t\tupdate.process = true\n\t\tend\n\n\t\t\tOpenURL(update.link)\n';
+    const result = applyPatches(source, withPatch('updateRedirect'));
+    expect(result.applied).toEqual([]);
+    expect(result.warnings.some((warning) => warning.includes('multiple times'))).toBe(true);
+    expect(result.source).toBe(source);
+  });
+
+  it('fails closed when update.check matches multiple times', () => {
+    const source = 'arizona_pc\nfunction update.check()\nend\n\nfunction update.check()\nend\n';
+    const result = applyPatches(source, withPatch('disableUpdateCheck'));
+    expect(result.applied).toEqual([]);
+    expect(result.warnings.some((warning) => warning.includes('multiple times'))).toBe(true);
+    expect(result.source).toBe(source);
   });
 });

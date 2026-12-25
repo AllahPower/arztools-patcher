@@ -253,75 +253,152 @@ end
 -- CASA_MODE_END`;
 }
 
-const CASA_BLOCK_ARIZONA = buildCasaBlock({
-  state: 'var_0_25',
-  site: 'var_0_88.site.connected',
-  authWin: 'net.auth.win.v',
-  now: 'tonumber(var_0_20.GetTickCount64()) / 1000',
-  authTimer: 'os.clock()',
-  authorized: 'isPlayerAuthorized()',
-  checkToken: 'net.auth.check_token(true)',
-  keyBody:
-    '\tlocal ip, port = sampGetCurrentServerAddress()\n' +
-    '\treturn table.concat({tostring(net.domain.auth), tostring(sampGetLocalPlayerName()),\n' +
-    '\t\ttostring(ip), tostring(port), tostring(var_0_24:decode(net.auth.token.v))}, "|")',
-  tokenEmpty: 'var_0_24:decode(net.auth.token.v):isSpace()',
-  cdef: 'var_0_5.cdef[[uint64_t __stdcall GetTickCount64(void);]]',
-});
-
-const CASA_BLOCK_RODINA = buildCasaBlock({
-  state: 'var_0_24',
-  site: 'admins.site.connected',
-  authWin: 'net.auth.win.v',
-  now: 'os.clock()',
-  authTimer: 'os.clock()',
-  authorized: 'isPlayerAuthorised()',
-  checkToken: 'net.auth.check_token(true)',
-  keyBody:
-    '\tlocal ip, port = sampGetCurrentServerAddress()\n' +
-    '\treturn table.concat({tostring(net.domain.auth), tostring(getMyNick()),\n' +
-    '\t\ttostring(ip), tostring(port), tostring(var_0_23:decode(net.auth.token.v))}, "|")',
-  tokenEmpty: 'var_0_23:decode(net.auth.token.v):isSpace()',
-});
-
-const CASA_BLOCK_MOBILE = buildCasaBlock({
-  state: 'var_0_77',
-  site: 'var_0_114.site.connected',
-  authWin: 'net.auth.win[0]',
-  now: 'var_0_3.GetTime()',
-  authTimer: 'var_0_3.GetTime()',
-  authorized: 'sampIsLocalPlayerSpawned()',
-  checkToken: 'net.auth.check_token(true)',
-  keyBody:
-    '\treturn table.concat({tostring(net.domain.auth), tostring(SELF_NICK),\n' +
-    '\t\ttostring(getApiServerAddress()), tostring(var_0_13:decode(var_0_38(net.auth.token)))}, "|")',
-  tokenEmpty: 'var_0_13:decode(var_0_38(net.auth.token)):isSpace()',
-});
-
 interface Replacement {
   label: string;
   anchor: string;
   replacement: string;
 }
 
-function replaceOnce(text: string, anchor: string, replacement: string): { text: string; ok: boolean } {
+interface RegexReplacement {
+  label: string;
+  pattern: RegExp;
+  replacement: string | ((match: RegExpMatchArray) => string);
+}
+
+type AnyReplacement = Replacement | RegexReplacement;
+
+const VARIABLE_RE = /\b(?:var|arg)_\d+_\d+\b/g;
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildAutoReplacement(
+  anchor: string,
+  replacement: string,
+): {
+  pattern: RegExp;
+  replace: (match: RegExpMatchArray) => string;
+  unbound: string[];
+  hasVariables: boolean;
+} {
+  const names: string[] = [];
+  const groups = new Map<string, string>();
+  let source = '';
+  let lastIndex = 0;
+  for (const match of anchor.matchAll(VARIABLE_RE)) {
+    const name = match[0];
+    const index = match.index ?? 0;
+    source += escapeRegex(anchor.slice(lastIndex, index));
+    let group = groups.get(name);
+    if (!group) {
+      group = `v${names.length}`;
+      names.push(name);
+      groups.set(name, group);
+      const prefix = name.startsWith('var_') ? 'var' : 'arg';
+      source += `(?<![A-Za-z0-9_])(?<${group}>${prefix}_\\d+_\\d+)(?![A-Za-z0-9_])`;
+    } else {
+      source += `\\k<${group}>`;
+    }
+    lastIndex = index + name.length;
+  }
+  source += escapeRegex(anchor.slice(lastIndex));
+  const anchorNames = new Set(names);
+  const replacementNames = [...new Set(replacement.match(VARIABLE_RE) ?? [])];
+  const unbound = replacementNames.filter((name) => !anchorNames.has(name));
+  const replace = (match: RegExpMatchArray) => {
+    const captured = new Map<string, string>();
+    names.forEach((name, index) => {
+      const value = match.groups?.[`v${index}`];
+      if (value) captured.set(name, value);
+    });
+    return replacement.replace(VARIABLE_RE, (name) => captured.get(name) ?? name);
+  };
+  return { pattern: new RegExp(source), replace, unbound, hasVariables: names.length > 0 };
+}
+
+const autoReplacementCache = new WeakMap<Replacement, ReturnType<typeof buildAutoReplacement>>();
+
+function getAutoReplacement(item: Replacement): ReturnType<typeof buildAutoReplacement> {
+  let cached = autoReplacementCache.get(item);
+  if (!cached) {
+    cached = buildAutoReplacement(item.anchor, item.replacement);
+    autoReplacementCache.set(item, cached);
+  }
+  return cached;
+}
+
+function matchOnceRegex(
+  text: string,
+  pattern: RegExp,
+): { match?: RegExpMatchArray; reason?: 'not-found' | 'multiple' } {
+  const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+  const matches = [...text.matchAll(new RegExp(pattern.source, flags))];
+  if (matches.length === 0) return { reason: 'not-found' };
+  if (matches.length > 1) return { reason: 'multiple' };
+  return { match: matches[0] };
+}
+
+function replaceOnce(
+  text: string,
+  anchor: string,
+  replacement: string,
+): { text: string; ok: boolean; reason?: 'not-found' | 'multiple' } {
   const count = text.split(anchor).length - 1;
-  if (count !== 1) return { text, ok: false };
+  if (count !== 1) return { text, ok: false, reason: count === 0 ? 'not-found' : 'multiple' };
   return { text: text.replace(anchor, replacement), ok: true };
+}
+
+function replaceOnceRegex(
+  text: string,
+  pattern: RegExp,
+  replacement: string | ((match: RegExpMatchArray) => string),
+): { text: string; ok: boolean; reason?: 'not-found' | 'multiple' } {
+  const found = matchOnceRegex(text, pattern);
+  if (!found.match) return { text, ok: false, reason: found.reason };
+  const match = found.match;
+  const value = typeof replacement === 'function' ? replacement(match) : replacement;
+  const start = match.index ?? 0;
+  return { text: text.slice(0, start) + value + text.slice(start + match[0].length), ok: true };
+}
+
+function applyReplacement(
+  text: string,
+  item: AnyReplacement,
+): { text: string; ok: boolean; reason?: 'not-found' | 'multiple' | 'unbound'; unbound?: string[] } {
+  if ('pattern' in item) {
+    return replaceOnceRegex(text, item.pattern, item.replacement);
+  }
+  const auto = getAutoReplacement(item);
+  if (!auto.hasVariables) {
+    return replaceOnce(text, item.anchor, item.replacement);
+  }
+  if (auto.unbound.length > 0) {
+    return { text, ok: false, reason: 'unbound', unbound: auto.unbound };
+  }
+  return replaceOnceRegex(text, auto.pattern, auto.replace);
+}
+
+function replacementWarning(label: string, result: { reason?: string; unbound?: string[] }): string {
+  if (result.reason === 'multiple') return `${label}: anchor matched multiple times`;
+  if (result.reason === 'unbound') {
+    return `${label}: unbound variables in replacement (${(result.unbound ?? []).join(', ')})`;
+  }
+  return `${label}: anchor not found`;
 }
 
 function applyReplacements(
   text: string,
-  replacements: Replacement[],
+  replacements: AnyReplacement[],
   marker: string,
 ): { text: string; status: 'applied' | 'skipped' | 'failed'; warnings: string[] } {
   if (text.includes(marker)) return { text, status: 'skipped', warnings: [] };
   let next = text;
   const warnings: string[] = [];
   for (const item of replacements) {
-    const result = replaceOnce(next, item.anchor, item.replacement);
+    const result = applyReplacement(next, item);
     if (!result.ok) {
-      warnings.push(`${item.label}: anchor not found`);
+      warnings.push(replacementWarning(item.label, result));
       return { text, status: 'failed', warnings };
     }
     next = result.text;
@@ -329,35 +406,154 @@ function applyReplacements(
   return { text: next, status: 'applied', warnings };
 }
 
-function applyDebugMode(text: string, region: SourceRegion): { text: string; status: 'applied' | 'skipped' | 'failed' } {
+function applyDebugMode(
+  text: string,
+  region: SourceRegion,
+): { text: string; status: 'applied' | 'skipped' | 'failed'; warnings: string[] } {
   if (region === 'rodinaPc') {
-    if (text.includes('var_0_24.debug = BETA')) {
-      return { text: text.replace('var_0_24.debug = BETA', 'var_0_24.debug = true\nDEBUG_MODE = true'), status: 'applied' };
+    const result = applyReplacement(text, {
+      label: 'debugMode',
+      anchor: 'var_0_24.debug = BETA',
+      replacement: 'var_0_24.debug = true\nDEBUG_MODE = true',
+    });
+    if (result.ok) return { text: result.text, status: 'applied', warnings: [] };
+    if (result.reason === 'multiple') {
+      return { text, status: 'failed', warnings: [replacementWarning('debugMode', result)] };
     }
-    if (text.includes('var_0_24.debug = true\nDEBUG_MODE = true')) return { text, status: 'skipped' };
-    return { text, status: 'failed' };
+    if (/\bvar_\d+_\d+\.debug = true\nDEBUG_MODE = true\nvar_\d+_\d+\.pClick = nil/.test(text)) {
+      return { text, status: 'skipped', warnings: [] };
+    }
+    return { text, status: 'failed', warnings: [replacementWarning('debugMode', result)] };
   }
   if (region === 'arizonaMobile') {
-    if (text.includes('var_0_77.debug = BETA')) {
-      return { text: text.replace('var_0_77.debug = BETA', 'var_0_77.debug = true'), status: 'applied' };
+    const result = applyReplacement(text, {
+      label: 'debugMode',
+      anchor: 'var_0_77.debug = BETA',
+      replacement: 'var_0_77.debug = true',
+    });
+    if (result.ok) return { text: result.text, status: 'applied', warnings: [] };
+    if (result.reason === 'multiple') {
+      return { text, status: 'failed', warnings: [replacementWarning('debugMode', result)] };
     }
-    if (text.includes('var_0_77.debug = true')) return { text, status: 'skipped' };
-    return { text, status: 'failed' };
+    if (/\bvar_\d+_\d+\.debug = true\nvar_\d+_\d+\.pClick = nil/.test(text)) {
+      return { text, status: 'skipped', warnings: [] };
+    }
+    return { text, status: 'failed', warnings: [replacementWarning('debugMode', result)] };
   }
   if (text.includes('DEBUG_MODE = IS_BETA == true')) {
-    return { text: text.replace('DEBUG_MODE = IS_BETA == true', 'DEBUG_MODE = true'), status: 'applied' };
+    return { text: text.replace('DEBUG_MODE = IS_BETA == true', 'DEBUG_MODE = true'), status: 'applied', warnings: [] };
   }
-  if (text.includes('DEBUG_MODE = true')) return { text, status: 'skipped' };
-  return { text, status: 'failed' };
+  if (/\nDEBUG_MODE = true\nGLOBAL_DELAY = 1200/.test(text)) return { text, status: 'skipped', warnings: [] };
+  return { text, status: 'failed', warnings: ['debugMode: anchor not found'] };
 }
 
-function applyDeveloperMode(text: string): { text: string; status: 'applied' | 'skipped' | 'failed' } {
-  const block = /setmetatable\(is_developer, \{\n\t__call = function\([^)]*\)\n\t\treturn [^\n]+\n\tend\n\}\)/;
-  const match = text.match(block);
-  if (!match) return { text, status: 'failed' };
-  const replacement = match[0].replace(/\n\t\treturn [^\n]+\n/, '\n\t\treturn true\n');
-  if (replacement === match[0]) return { text, status: 'skipped' };
-  return { text: text.replace(match[0], replacement), status: 'applied' };
+function applyDeveloperMode(
+  text: string,
+): { text: string; status: 'applied' | 'skipped' | 'failed'; warnings: string[] } {
+  const pattern =
+    /setmetatable\(is_developer, \{\n\t__call = function\((?<args>[^)]*)\)\n\t\treturn (?<ret>[^\n]+)\n\tend\n\}\)/;
+  const found = matchOnceRegex(text, pattern);
+  if (!found.match) {
+    return { text, status: 'failed', warnings: [replacementWarning('developerMode', { reason: found.reason })] };
+  }
+  const match = found.match;
+  if (match.groups?.ret === 'true') return { text, status: 'skipped', warnings: [] };
+  const replacement = `setmetatable(is_developer, {\n\t__call = function(${match.groups?.args})\n\t\treturn true\n\tend\n})`;
+  const start = match.index ?? 0;
+  return {
+    text: text.slice(0, start) + replacement + text.slice(start + match[0].length),
+    status: 'applied',
+    warnings: [],
+  };
+}
+
+function uniqueCapture(
+  text: string,
+  pattern: RegExp,
+  label: string,
+): { values?: string[]; warning?: string } {
+  const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+  const matches = [...text.matchAll(new RegExp(pattern.source, flags))];
+  if (matches.length === 0) return { warning: `${label}: anchor not found` };
+  const values = [...new Set(matches.map((match) => match.slice(1).join('\u0000')))];
+  if (values.length !== 1) return { warning: `${label}: ambiguous (${values.length} variants)` };
+  return { values: values[0].split('\u0000') };
+}
+
+function detectCasaConfig(
+  text: string,
+  region: KnownRegion,
+): { config?: CasaConfig; warnings: string[] } {
+  const warnings: string[] = [];
+  const state = uniqueCapture(text, /(var_\d+_\d+)\.offline\.state/g, 'CasaMode: state');
+  if (!state.values) warnings.push(state.warning!);
+  const site = uniqueCapture(text, /(var_\d+_\d+|admins)\.site\.connected = false/g, 'CasaMode: site');
+  if (!site.values) warnings.push(site.warning!);
+  const checkOffline = matchOnceRegex(text, /function checkOffline\([^)]*\)/);
+  if (!checkOffline.match) {
+    warnings.push(replacementWarning('CasaMode: checkOffline', { reason: checkOffline.reason }));
+  }
+
+  let decodeExpr = '';
+  if (region === 'arizonaMobile') {
+    const decode = uniqueCapture(text, /(var_\d+_\d+):decode\((var_\d+_\d+)\(net\.auth\.token\)\)/g, 'CasaMode: decode');
+    if (decode.values) decodeExpr = `${decode.values[0]}:decode(${decode.values[1]}(net.auth.token))`;
+    else warnings.push(decode.warning!);
+  } else {
+    const decode = uniqueCapture(text, /(var_\d+_\d+):decode\(net\.auth\.token\.v\)/g, 'CasaMode: decode');
+    if (decode.values) decodeExpr = `${decode.values[0]}:decode(net.auth.token.v)`;
+    else warnings.push(decode.warning!);
+  }
+
+  let now = 'os.clock()';
+  let authTimer = 'os.clock()';
+  let cdef: string | undefined;
+  if (region === 'arizonaPc') {
+    const kernel32 = uniqueCapture(text, /local (var_\d+_\d+) = (var_\d+_\d+)\.load\("kernel32"\)/g, 'CasaMode: kernel32');
+    if (kernel32.values) {
+      now = `tonumber(${kernel32.values[0]}.GetTickCount64()) / 1000`;
+      cdef = `${kernel32.values[1]}.cdef[[uint64_t __stdcall GetTickCount64(void);]]`;
+    } else {
+      warnings.push(kernel32.warning!);
+    }
+  } else if (region === 'arizonaMobile') {
+    const time = uniqueCapture(text, /(var_\d+_\d+)\.GetTime\(\)/g, 'CasaMode: time');
+    if (time.values) {
+      now = `${time.values[0]}.GetTime()`;
+      authTimer = `${time.values[0]}.GetTime()`;
+    } else {
+      warnings.push(time.warning!);
+    }
+  }
+
+  if (warnings.length > 0) return { warnings };
+
+  const stateVar = state.values![0];
+  const siteVar = site.values![0];
+  const keyBody =
+    region === 'rodinaPc'
+      ? `\tlocal ip, port = sampGetCurrentServerAddress()\n\treturn table.concat({tostring(net.domain.auth), tostring(getMyNick()),\n\t\ttostring(ip), tostring(port), tostring(${decodeExpr})}, "|")`
+      : region === 'arizonaMobile'
+        ? `\treturn table.concat({tostring(net.domain.auth), tostring(SELF_NICK),\n\t\ttostring(getApiServerAddress()), tostring(${decodeExpr})}, "|")`
+        : `\tlocal ip, port = sampGetCurrentServerAddress()\n\treturn table.concat({tostring(net.domain.auth), tostring(sampGetLocalPlayerName()),\n\t\ttostring(ip), tostring(port), tostring(${decodeExpr})}, "|")`;
+  const config: CasaConfig = {
+    state: stateVar,
+    site: siteVar,
+    authWin: region === 'arizonaMobile' ? 'net.auth.win[0]' : 'net.auth.win.v',
+    now,
+    authTimer,
+    authorized:
+      region === 'rodinaPc'
+        ? 'isPlayerAuthorised()'
+        : region === 'arizonaMobile'
+          ? 'sampIsLocalPlayerSpawned()'
+          : 'isPlayerAuthorized()',
+    checkToken: 'net.auth.check_token(true)',
+    keyBody,
+    tokenEmpty: `${decodeExpr}:isSpace()`,
+    cdef,
+  };
+  return { config, warnings: [] };
 }
 
 function applyCasaMode(
@@ -365,28 +561,39 @@ function applyCasaMode(
   region: SourceRegion,
 ): { text: string; status: 'applied' | 'skipped' | 'failed'; warnings: string[] } {
   if (text.includes('-- CASA_MODE_BEGIN')) return { text, status: 'skipped', warnings: [] };
+  if (region === 'unknown') return { text, status: 'failed', warnings: ['CasaMode: unknown region'] };
 
-  const replacements =
+  const detected = detectCasaConfig(text, region);
+  if (!detected.config) return { text, status: 'failed', warnings: detected.warnings };
+  const config = detected.config;
+  const base =
     region === 'rodinaPc' ? RODINA_CASA_REPLACEMENTS : region === 'arizonaMobile' ? MOBILE_CASA_REPLACEMENTS : ARIZONA_CASA_REPLACEMENTS;
+  const replacements: AnyReplacement[] = base.map((item) => {
+    if ('pattern' in item) return item;
+    let replacement = item.replacement;
+    if (item.label === 'casa block') replacement = replacement.replace('__CASA_BLOCK__', buildCasaBlock(config));
+    return { ...item, replacement };
+  });
 
   let next = text;
   const warnings: string[] = [];
   for (const item of replacements) {
-    const result = replaceOnce(next, item.anchor, item.replacement);
+    const result = applyReplacement(next, item);
     if (!result.ok) {
-      warnings.push(`CasaMode: anchor not found (${item.label})`);
+      warnings.push(replacementWarning(`CasaMode: ${item.label}`, result));
       return { text, status: 'failed', warnings };
     }
     next = result.text;
   }
+  next = next.replaceAll('__STATE__', config.state);
   return { text: next, status: 'applied', warnings };
 }
 
-const ARIZONA_CASA_REPLACEMENTS: Replacement[] = [
+const ARIZONA_CASA_REPLACEMENTS: AnyReplacement[] = [
   {
     label: 'casa block',
     anchor: '\t\treturn false\n\tend\n}\nnet.aa = {\n',
-    replacement: `\t\treturn false\n\tend\n}\n${CASA_BLOCK_ARIZONA}\nnet.aa = {\n`,
+    replacement: '\t\treturn false\n\tend\n}\n__CASA_BLOCK__\nnet.aa = {\n',
   },
   {
     label: 'check_token header',
@@ -412,9 +619,9 @@ const ARIZONA_CASA_REPLACEMENTS: Replacement[] = [
   {
     label: 'check_token http error',
     anchor:
-      '\t\t\t\tvar_0_25.netlog(2, var_290_0, "Запрос не выполнен!", arg_291_0.status_code)\n\n\t\t\t\treturn nil\n',
+      '\t\t\tif arg_291_0.status_code ~= 200 then\n\t\t\t\tnet.auth.status = net.auth_state.input\n\t\t\t\tnet.auth.win.v = true\n\t\t\t\tnet.auth.error = ("Ошибка от сайта (#%s). Попробуйте ещё раз.."):format(arg_291_0.status_code)\n\n\t\t\t\tvar_0_25.netlog(2, var_290_0, "Запрос не выполнен!", arg_291_0.status_code)\n\n\t\t\t\treturn nil\n\t\t\tend\n',
     replacement:
-      '\t\t\t\tvar_0_25.netlog(2, var_290_0, "Запрос не выполнен!", arg_291_0.status_code)\n\t\t\t\tlocal code = tonumber(arg_291_0.status_code) or 0\n\t\t\t\tvar_0_25.casa.fail("Ошибка авторизации HTTP " .. code,\n\t\t\t\t\tcode == 0 or code == 408 or code == 429 or (code >= 500 and code <= 599),\n\t\t\t\t\targ_291_0.headers and arg_291_0.headers["retry-after"])\n\n\t\t\t\treturn nil\n',
+      '\t\t\tif arg_291_0.status_code ~= 200 then\n\t\t\t\tnet.auth.status = net.auth_state.input\n\t\t\t\tnet.auth.win.v = true\n\t\t\t\tnet.auth.error = ("Ошибка от сайта (#%s). Попробуйте ещё раз.."):format(arg_291_0.status_code)\n\n\t\t\t\tvar_0_25.netlog(2, var_290_0, "Запрос не выполнен!", arg_291_0.status_code)\n\t\t\t\tlocal code = tonumber(arg_291_0.status_code) or 0\n\t\t\t\tvar_0_25.casa.fail("Ошибка авторизации HTTP " .. code,\n\t\t\t\t\tcode == 0 or code == 408 or code == 429 or (code >= 500 and code <= 599),\n\t\t\t\t\targ_291_0.headers and arg_291_0.headers["retry-after"])\n\n\t\t\t\treturn nil\n\t\t\tend\n',
   },
   {
     label: 'check_token server id',
@@ -425,22 +632,24 @@ const ARIZONA_CASA_REPLACEMENTS: Replacement[] = [
   },
   {
     label: 'check_token success',
-    anchor: '\t\t\t\t\tcheck.auth_successfull = true\n',
-    replacement: '\t\t\t\t\tvar_0_25.casa.authorized()\n\t\t\t\t\tcheck.auth_successfull = true\n',
+    anchor:
+      '\t\t\t\t\tcheck.auth_successfull = true\n\n\t\t\t\t\tvar_0_25.netlog(1, var_290_0, "Ключ авторизации валиден!", arg_291_0.text)\n',
+    replacement:
+      '\t\t\t\t\tvar_0_25.casa.authorized()\n\t\t\t\t\tcheck.auth_successfull = true\n\n\t\t\t\t\tvar_0_25.netlog(1, var_290_0, "Ключ авторизации валиден!", arg_291_0.text)\n',
   },
   {
     label: 'check_token invalid',
     anchor:
-      '\t\t\t\t\tvar_0_25.netlog(2, var_290_0, "Ключ авторизации невалиден!", arg_291_0.text)\n\t\t\t\tend\n',
+      '\t\t\t\telse\n\t\t\t\t\tnet.auth.status = net.auth_state.input\n\t\t\t\t\tnet.auth.win.v = true\n\t\t\t\t\tnet.auth.error = var_291_0.message\n\n\t\t\t\t\tvar_0_25.netlog(2, var_290_0, "Ключ авторизации невалиден!", arg_291_0.text)\n\t\t\t\tend\n',
     replacement:
-      '\t\t\t\t\tvar_0_25.netlog(2, var_290_0, "Ключ авторизации невалиден!", arg_291_0.text)\n\t\t\t\t\tvar_0_25.casa.fail(var_291_0.message or "Авторизация отклонена", false)\n\t\t\t\tend\n',
+      '\t\t\t\telse\n\t\t\t\t\tnet.auth.status = net.auth_state.input\n\t\t\t\t\tnet.auth.win.v = true\n\t\t\t\t\tnet.auth.error = var_291_0.message\n\n\t\t\t\t\tvar_0_25.netlog(2, var_290_0, "Ключ авторизации невалиден!", arg_291_0.text)\n\t\t\t\t\tvar_0_25.casa.fail(var_291_0.message or "Авторизация отклонена", false)\n\t\t\t\tend\n',
   },
   {
     label: 'check_token not json',
     anchor:
-      '\t\t\t\tvar_0_25.netlog(2, var_290_0, "Невалидный ответ от сервера! (NOT JSON)", arg_291_0.text)\n\t\t\tend\n',
+      '\t\t\telse\n\t\t\t\tnet.auth.status = net.auth_state.input\n\t\t\t\tnet.auth.win.v = true\n\t\t\t\tnet.auth.error = "Невалидный ответ от сайта. Попробуйте ещё раз.."\n\n\t\t\t\tvar_0_25.netlog(2, var_290_0, "Невалидный ответ от сервера! (NOT JSON)", arg_291_0.text)\n\t\t\tend\n',
     replacement:
-      '\t\t\t\tvar_0_25.netlog(2, var_290_0, "Невалидный ответ от сервера! (NOT JSON)", arg_291_0.text)\n\t\t\t\tvar_0_25.casa.fail("Неверный ответ сервиса авторизации", true)\n\t\t\tend\n',
+      '\t\t\telse\n\t\t\t\tnet.auth.status = net.auth_state.input\n\t\t\t\tnet.auth.win.v = true\n\t\t\t\tnet.auth.error = "Невалидный ответ от сайта. Попробуйте ещё раз.."\n\n\t\t\t\tvar_0_25.netlog(2, var_290_0, "Невалидный ответ от сервера! (NOT JSON)", arg_291_0.text)\n\t\t\t\tvar_0_25.casa.fail("Неверный ответ сервиса авторизации", true)\n\t\t\tend\n',
   },
   {
     label: 'check_token error callback',
@@ -466,14 +675,14 @@ const ARIZONA_CASA_REPLACEMENTS: Replacement[] = [
   {
     label: 'updateinfo end',
     anchor:
-      '\t\t\telse\n\t\t\t\tvar_0_25.netlog(2, var_388_0, "Невалидный ответ от сервера! (NOT JSON)", arg_389_0.text)\n\t\t\tend\n\t\tend, function(arg_390_0)\n\t\t\tvar_0_25.netlog(2, var_388_0, "Ошибка выполнения запроса!", arg_390_0)\n\t\tend)\n',
+      '\t\t\t\t\tif type(var_389_0.data.ai_queries_left) == "number" then\n\t\t\t\t\t\tnet.arizona_ai.queries_left = var_389_0.data.ai_queries_left\n\t\t\t\t\tend\n\t\t\t\tend\n\t\t\telse\n\t\t\t\tvar_0_25.netlog(2, var_388_0, "Невалидный ответ от сервера! (NOT JSON)", arg_389_0.text)\n\t\t\tend\n\t\tend, function(arg_390_0)\n\t\t\tvar_0_25.netlog(2, var_388_0, "Ошибка выполнения запроса!", arg_390_0)\n\t\tend)\n',
     replacement:
-      '\t\t\telse\n\t\t\t\tvar_0_25.netlog(2, var_388_0, "Невалидный ответ от сервера! (NOT JSON)", arg_389_0.text)\n\t\t\t\tvar_0_25.casa.fail("Invalid update session response", true)\n\t\t\tend\n\t\tend, function(arg_390_0)\n\t\t\tif not casa_current() then return end\n\t\t\tvar_0_25.casa.fail("Update session connection lost", true)\n\t\t\tvar_0_25.netlog(2, var_388_0, "Ошибка выполнения запроса!", arg_390_0)\n\t\tend)\n',
+      '\t\t\t\t\tif type(var_389_0.data.ai_queries_left) == "number" then\n\t\t\t\t\t\tnet.arizona_ai.queries_left = var_389_0.data.ai_queries_left\n\t\t\t\t\tend\n\t\t\t\tend\n\t\t\telse\n\t\t\t\tvar_0_25.netlog(2, var_388_0, "Невалидный ответ от сервера! (NOT JSON)", arg_389_0.text)\n\t\t\t\tvar_0_25.casa.fail("Invalid update session response", true)\n\t\t\tend\n\t\tend, function(arg_390_0)\n\t\t\tif not casa_current() then return end\n\t\t\tvar_0_25.casa.fail("Update session connection lost", true)\n\t\t\tvar_0_25.netlog(2, var_388_0, "Ошибка выполнения запроса!", arg_390_0)\n\t\tend)\n',
   },
   {
     label: 'main loop',
     anchor: '\t\t\tnet.updateinfo.send()\n\n\t\t\tif os.time() - var_0_25.promo.timer >= 0',
-    replacement: '\t\t\tnet.updateinfo.send()\n\t\t\tvar_0_25.casa.process()\n\n\t\t\tif os.time() - var_0_25.promo.timer >= 0',
+    replacement: '\t\t\tnet.updateinfo.send()\n\t\t\t__STATE__.casa.process()\n\n\t\t\tif os.time() - var_0_25.promo.timer >= 0',
   },
   {
     label: 'checkOffline',
@@ -484,17 +693,17 @@ const ARIZONA_CASA_REPLACEMENTS: Replacement[] = [
   },
   {
     label: 'casamode command',
-    anchor: '\tsampRegisterChatCommand("toolsoff", unload_tools, true)\n',
-    replacement:
-      '\tsampRegisterChatCommand("casamode", var_0_25.casa.command, true)\n\tsampRegisterChatCommand("offlinemode", var_0_25.casa.command, true)\n\tsampRegisterChatCommand("toolsoff", unload_tools, true)\n',
+    pattern: /\tsampRegisterChatCommand\("toolsoff",[^\n]*\)\n/,
+    replacement: (match) =>
+      `\tsampRegisterChatCommand("casamode", __STATE__.casa.command, true)\n\tsampRegisterChatCommand("offlinemode", __STATE__.casa.command, true)\n${match[0]}`,
   },
 ];
 
-const RODINA_CASA_REPLACEMENTS: Replacement[] = [
+const RODINA_CASA_REPLACEMENTS: AnyReplacement[] = [
   {
     label: 'casa block',
     anchor: '\nnet.auth = {\n\ttoken_hide = true,',
-    replacement: `\n${CASA_BLOCK_RODINA}\nnet.auth = {\n\ttoken_hide = true,`,
+    replacement: '\n__CASA_BLOCK__\nnet.auth = {\n\ttoken_hide = true,',
   },
   {
     label: 'check_token header',
@@ -575,14 +784,14 @@ const RODINA_CASA_REPLACEMENTS: Replacement[] = [
   {
     label: 'updateinfo end',
     anchor:
-      '\t\t\telse\n\t\t\t\tvar_0_24.netlog(2, var_291_0, "Невалидный ответ от сервера! (NOT JSON)", arg_292_0.text)\n\t\t\tend\n\t\tend, function(arg_293_0)\n\t\t\tvar_0_24.netlog(2, var_291_0, "Ошибка выполнения запроса!", arg_293_0)\n\t\tend)\n',
+      '\t\t\t\t\tif type(var_292_0.data.ai_queries_left) == "number" then\n\t\t\t\t\t\tnet.rodina_ai.queries_left = var_292_0.data.ai_queries_left\n\t\t\t\t\tend\n\t\t\t\tend\n\t\t\telse\n\t\t\t\tvar_0_24.netlog(2, var_291_0, "Невалидный ответ от сервера! (NOT JSON)", arg_292_0.text)\n\t\t\tend\n\t\tend, function(arg_293_0)\n\t\t\tvar_0_24.netlog(2, var_291_0, "Ошибка выполнения запроса!", arg_293_0)\n\t\tend)\n',
     replacement:
-      '\t\t\telse\n\t\t\t\tvar_0_24.netlog(2, var_291_0, "Невалидный ответ от сервера! (NOT JSON)", arg_292_0.text)\n\t\t\t\tvar_0_24.casa.fail("Invalid update session response", true)\n\t\t\tend\n\t\tend, function(arg_293_0)\n\t\t\tif not casa_current() then return end\n\t\t\tvar_0_24.casa.fail("Update session connection lost", true)\n\t\t\tvar_0_24.netlog(2, var_291_0, "Ошибка выполнения запроса!", arg_293_0)\n\t\tend)\n',
+      '\t\t\t\t\tif type(var_292_0.data.ai_queries_left) == "number" then\n\t\t\t\t\t\tnet.rodina_ai.queries_left = var_292_0.data.ai_queries_left\n\t\t\t\t\tend\n\t\t\t\tend\n\t\t\telse\n\t\t\t\tvar_0_24.netlog(2, var_291_0, "Невалидный ответ от сервера! (NOT JSON)", arg_292_0.text)\n\t\t\t\tvar_0_24.casa.fail("Invalid update session response", true)\n\t\t\tend\n\t\tend, function(arg_293_0)\n\t\t\tif not casa_current() then return end\n\t\t\tvar_0_24.casa.fail("Update session connection lost", true)\n\t\t\tvar_0_24.netlog(2, var_291_0, "Ошибка выполнения запроса!", arg_293_0)\n\t\tend)\n',
   },
   {
     label: 'main loop',
     anchor: '\t\t\tnet.updateinfo.send()\n\t\t\tcon_log_render()\n',
-    replacement: '\t\t\tnet.updateinfo.send()\n\t\t\tvar_0_24.casa.process()\n\t\t\tcon_log_render()\n',
+    replacement: '\t\t\tnet.updateinfo.send()\n\t\t\t__STATE__.casa.process()\n\t\t\tcon_log_render()\n',
   },
   {
     label: 'checkOffline',
@@ -593,17 +802,17 @@ const RODINA_CASA_REPLACEMENTS: Replacement[] = [
   },
   {
     label: 'casamode command',
-    anchor: '\tsampRegisterChatCommand("toolsoff", unload_tools, true)\n',
-    replacement:
-      '\tsampRegisterChatCommand("casamode", var_0_24.casa.command, true)\n\tsampRegisterChatCommand("offlinemode", var_0_24.casa.command, true)\n\tsampRegisterChatCommand("toolsoff", unload_tools, true)\n',
+    pattern: /\tsampRegisterChatCommand\("toolsoff",[^\n]*\)\n/,
+    replacement: (match) =>
+      `\tsampRegisterChatCommand("casamode", __STATE__.casa.command, true)\n\tsampRegisterChatCommand("offlinemode", __STATE__.casa.command, true)\n${match[0]}`,
   },
 ];
 
-const MOBILE_CASA_REPLACEMENTS: Replacement[] = [
+const MOBILE_CASA_REPLACEMENTS: AnyReplacement[] = [
   {
     label: 'casa block',
     anchor: '\nnet.auth = {\n\ttoken_hide = true,',
-    replacement: `\n${CASA_BLOCK_MOBILE}\nnet.auth = {\n\ttoken_hide = true,`,
+    replacement: '\n__CASA_BLOCK__\nnet.auth = {\n\ttoken_hide = true,',
   },
   {
     label: 'check_token header',
@@ -691,7 +900,7 @@ const MOBILE_CASA_REPLACEMENTS: Replacement[] = [
   {
     label: 'main loop',
     anchor: '\t\t\tnet.updateinfo.send()\n\t\t\tdialogHandler()\n',
-    replacement: '\t\t\tnet.updateinfo.send()\n\t\t\tvar_0_77.casa.process()\n\t\t\tdialogHandler()\n',
+    replacement: '\t\t\tnet.updateinfo.send()\n\t\t\t__STATE__.casa.process()\n\t\t\tdialogHandler()\n',
   },
   {
     label: 'checkOffline',
@@ -702,23 +911,34 @@ const MOBILE_CASA_REPLACEMENTS: Replacement[] = [
   },
   {
     label: 'casamode command',
-    anchor: '\tsampRegisterChatCommand("reptools", net.appeal.cmd)\n',
-    replacement:
-      '\tsampRegisterChatCommand("casamode", var_0_77.casa.command, true)\n\tsampRegisterChatCommand("offlinemode", var_0_77.casa.command, true)\n\tsampRegisterChatCommand("reptools", net.appeal.cmd)\n',
+    pattern: /\tsampRegisterChatCommand\("reptools",[^\n]*\)\n/,
+    replacement: (match) =>
+      `\tsampRegisterChatCommand("casamode", __STATE__.casa.command, true)\n\tsampRegisterChatCommand("offlinemode", __STATE__.casa.command, true)\n${match[0]}`,
   },
 ];
 
-function applyRakhmetMode(text: string, region: SourceRegion): { text: string; status: 'applied' | 'skipped' | 'failed' } {
-  const legacyPrint = 'print("[RakhmetMode.Admin] " .. arg_909_1)';
-  if (text.includes(legacyPrint)) {
-    return { text: text.replace(legacyPrint, 'AdminRedirector = arg_909_1'), status: 'applied' };
+function applyRakhmetMode(
+  text: string,
+  region: SourceRegion,
+): { text: string; status: 'applied' | 'skipped' | 'failed'; warnings: string[] } {
+  const legacy = applyReplacement(text, {
+    label: 'rakhmetMode legacy print',
+    anchor: 'print("[RakhmetMode.Admin] " .. arg_909_1)',
+    replacement: 'AdminRedirector = arg_909_1',
+  });
+  if (legacy.ok) return { text: legacy.text, status: 'applied', warnings: [] };
+  if (legacy.reason === 'multiple') {
+    return { text, status: 'failed', warnings: [replacementWarning('rakhmetMode legacy print', legacy)] };
   }
 
+  if (/\bAdminRedirector = arg_\d+_\d+/.test(text)) return { text, status: 'skipped', warnings: [] };
+
+  let anchor: string;
+  let replacement: string;
   if (region === 'rodinaPc') {
-    if (text.includes('AdminRedirector = arg_663_1')) return { text, status: 'skipped' };
-    const anchor =
+    anchor =
       'function var_0_22.onServerMessage(arg_663_0, arg_663_1)\n\tlocal var_663_0, var_663_1 = string.match(arg_663_1, "^ID: {%x+}(%d+){%x+} | Имя: {%x+}(%S+){%x+}")\n';
-    const replacement =
+    replacement =
       'function var_0_22.onServerMessage(arg_663_0, arg_663_1)\n' +
       '\t-- Admin list forwarding for your scripts.\n' +
       '\tdo\n' +
@@ -730,15 +950,10 @@ function applyRakhmetMode(text: string, region: SourceRegion): { text: string; s
       '\t\tend\n' +
       '\tend\n' +
       '\tlocal var_663_0, var_663_1 = string.match(arg_663_1, "^ID: {%x+}(%d+){%x+} | Имя: {%x+}(%S+){%x+}")\n';
-    if (text.includes(anchor)) return { text: text.replace(anchor, replacement), status: 'applied' };
-    return { text, status: 'failed' };
-  }
-
-  if (region === 'arizonaMobile') {
-    if (text.includes('AdminRedirector = arg_342_1')) return { text, status: 'skipped' };
-    const anchor =
+  } else if (region === 'arizonaMobile') {
+    anchor =
       'function var_0_34.onServerMessage(arg_342_0, arg_342_1)\n\tif arg_342_0 ~= nil and arg_342_0 > 2147483647 then\n';
-    const replacement =
+    replacement =
       'function var_0_34.onServerMessage(arg_342_0, arg_342_1)\n' +
       '\t-- Admin list forwarding for your scripts.\n' +
       '\tdo\n' +
@@ -750,27 +965,25 @@ function applyRakhmetMode(text: string, region: SourceRegion): { text: string; s
       '\t\tend\n' +
       '\tend\n' +
       '\tif arg_342_0 ~= nil and arg_342_0 > 2147483647 then\n';
-    if (text.includes(anchor)) return { text: text.replace(anchor, replacement), status: 'applied' };
-    return { text, status: 'failed' };
+  } else {
+    anchor =
+      'function var_0_23.onServerMessage(arg_909_0, arg_909_1)\n\targ_909_1 = string.gsub(arg_909_1, "[\\n\\b]", "")\n';
+    replacement =
+      'function var_0_23.onServerMessage(arg_909_0, arg_909_1)\n' +
+      '\t-- Admin list forwarding for your scripts.\n' +
+      '\tdo\n' +
+      '\t\tlocal rmText = arg_909_1:gsub("{%x+}", ""):gsub("[\\n\\b]", "")\n' +
+      '\t\tif rmText:find("^\\xc0\\xe4\\xec\\xe8\\xed\\xe8\\xf1\\xf2\\xf0\\xe0\\xf6\\xe8\\xff \\xee\\xed\\xeb\\xe0\\xe9\\xed:")\n' +
+      '\t\t\tor (rmText:find("^[A-Za-z0-9_]+%[%d+%]")\n' +
+      '\t\t\t\tand (rmText:find("%[%d+ lvl%]") or rmText:find("\\xcd\\xe0\\xf7\\xe0\\xeb\\xfc\\xed\\xe8\\xea", 1, true))) then\n' +
+      '\t\t\tAdminRedirector = arg_909_1\n' +
+      '\t\tend\n' +
+      '\tend\n' +
+      '\targ_909_1 = string.gsub(arg_909_1, "[\\n\\b]", "")\n';
   }
-
-  if (text.includes('AdminRedirector = arg_909_1')) return { text, status: 'skipped' };
-  const anchor =
-    'function var_0_23.onServerMessage(arg_909_0, arg_909_1)\n\targ_909_1 = string.gsub(arg_909_1, "[\\n\\b]", "")\n';
-  const replacement =
-    'function var_0_23.onServerMessage(arg_909_0, arg_909_1)\n' +
-    '\t-- Admin list forwarding for your scripts.\n' +
-    '\tdo\n' +
-    '\t\tlocal rmText = arg_909_1:gsub("{%x+}", ""):gsub("[\\n\\b]", "")\n' +
-    '\t\tif rmText:find("^\\xc0\\xe4\\xec\\xe8\\xed\\xe8\\xf1\\xf2\\xf0\\xe0\\xf6\\xe8\\xff \\xee\\xed\\xeb\\xe0\\xe9\\xed:")\n' +
-    '\t\t\tor (rmText:find("^[A-Za-z0-9_]+%[%d+%]")\n' +
-    '\t\t\t\tand (rmText:find("%[%d+ lvl%]") or rmText:find("\\xcd\\xe0\\xf7\\xe0\\xeb\\xfc\\xed\\xe8\\xea", 1, true))) then\n' +
-    '\t\t\tAdminRedirector = arg_909_1\n' +
-    '\t\tend\n' +
-    '\tend\n' +
-    '\targ_909_1 = string.gsub(arg_909_1, "[\\n\\b]", "")\n';
-  if (text.includes(anchor)) return { text: text.replace(anchor, replacement), status: 'applied' };
-  return { text, status: 'failed' };
+  const result = applyReplacement(text, { label: 'rakhmetMode', anchor, replacement });
+  if (result.ok) return { text: result.text, status: 'applied', warnings: [] };
+  return { text, status: 'failed', warnings: [replacementWarning('rakhmetMode', result)] };
 }
 
 function applyUpdateRedirect(text: string, region: SourceRegion): { text: string; status: 'applied' | 'skipped' | 'failed'; warnings: string[] } {
@@ -783,15 +996,15 @@ function applyUpdateRedirect(text: string, region: SourceRegion): { text: string
         ? `${PATCHER_URL}?download=arizonaMobile`
         : `${PATCHER_URL}?download=arizonaPc`;
 
-  const replacements: Replacement[] =
+  const replacements: AnyReplacement[] =
     region === 'rodinaPc'
       ? [
           {
             label: 'update button',
-            anchor:
-              '\t\tif var_0_8.Button(var_0_23("Установить обновление##update"), var_0_8.ImVec2(250, 25)) then\n\t\t\tupdate.download()\n\n\t\t\tupdate.process = true\n\t\tend\n',
-            replacement:
-              `\t\tif var_0_8.Button(var_0_23("Установить обновление##update"), var_0_8.ImVec2(250, 25)) then\n\t\t\tOpenURL("${url}")\n\t\tend\n`,
+            pattern:
+              /\t\tif (?<button>var_\d+_\d+)\.Button\((?<text>var_\d+_\d+)\("Установить обновление##update"\), \k<button>\.ImVec2\(250, 25\)\) then\n\t\t\tupdate\.download\([^)]*\)\n\n\t\t\tupdate\.process = true\n\t\tend\n/,
+            replacement: (match) =>
+              `\t\tif ${match.groups?.button}.Button(${match.groups?.text}("Установить обновление##update"), ${match.groups?.button}.ImVec2(250, 25)) then\n\t\t\tOpenURL("${url}")\n\t\tend\n`,
           },
           {
             label: 'manual update link',
@@ -803,19 +1016,19 @@ function applyUpdateRedirect(text: string, region: SourceRegion): { text: string
         ? [
             {
               label: 'update button',
-              anchor:
-                '\telseif var_0_3.Button(var_0_13("Установить обновление##update"), var_0_3.ImVec2(250, 25)) then\n\t\tupdate.download()\n\n\t\tupdate._go = true\n\tend\n',
-              replacement:
-                `\telseif var_0_3.Button(var_0_13("Установить обновление##update"), var_0_3.ImVec2(250, 25)) then\n\t\tOpenURL("${url}")\n\tend\n`,
+              pattern:
+                /\telseif (?<button>var_\d+_\d+)\.Button\((?<text>var_\d+_\d+)\("Установить обновление##update"\), \k<button>\.ImVec2\(250, 25\)\) then\n\t\tupdate\.download\([^)]*\)\n\n\t\tupdate\._go = true\n\tend\n/,
+              replacement: (match) =>
+                `\telseif ${match.groups?.button}.Button(${match.groups?.text}("Установить обновление##update"), ${match.groups?.button}.ImVec2(250, 25)) then\n\t\tOpenURL("${url}")\n\tend\n`,
             },
           ]
         : [
             {
               label: 'update button',
-              anchor:
-                '\t\tif var_0_7.Button(var_0_24("Установить обновление##update"), var_0_7.ImVec2(250, 25)) then\n\t\t\tupdate.download()\n\n\t\t\tupdate.process = true\n\t\tend\n',
-              replacement:
-                `\t\tif var_0_7.Button(var_0_24("Установить обновление##update"), var_0_7.ImVec2(250, 25)) then\n\t\t\tOpenURL("${url}")\n\t\tend\n`,
+              pattern:
+                /\t\tif (?<button>var_\d+_\d+)\.Button\((?<text>var_\d+_\d+)\("Установить обновление##update"\), \k<button>\.ImVec2\(250, 25\)\) then\n\t\t\tupdate\.download\([^)]*\)\n\n\t\t\tupdate\.process = true\n\t\tend\n/,
+              replacement: (match) =>
+                `\t\tif ${match.groups?.button}.Button(${match.groups?.text}("Установить обновление##update"), ${match.groups?.button}.ImVec2(250, 25)) then\n\t\t\tOpenURL("${url}")\n\t\tend\n`,
             },
             {
               label: 'manual update link',
@@ -827,21 +1040,22 @@ function applyUpdateRedirect(text: string, region: SourceRegion): { text: string
   const warnings: string[] = [];
   const functionPattern =
     region === 'arizonaMobile'
-      ? /function update\.download\(\)[\s\S]*?\nend\n\nnet\.my_ip = \{/
-      : /function update\.download\(\)[\s\S]*?\nend\n\nfunction downloadLogo\(\)/;
-  if (!functionPattern.test(text)) {
-    warnings.push('Update Redirect: anchor not found (update.download)');
+      ? /function update\.download\((?<args>[^)]*)\)[\s\S]*?\nend\n\nnet\.my_ip = \{/
+      : /function update\.download\((?<args>[^)]*)\)[\s\S]*?\nend\n\nfunction downloadLogo\(\)/;
+  const functionResult = replaceOnceRegex(text, functionPattern, (match) =>
+    region === 'arizonaMobile'
+      ? `function update.download(${match.groups?.args})\n\tOpenURL("${url}")\nend\n\nnet.my_ip = {`
+      : `function update.download(${match.groups?.args})\n\tOpenURL("${url}")\nend\n\nfunction downloadLogo()`,
+  );
+  if (!functionResult.ok) {
+    warnings.push(replacementWarning('Update Redirect: update.download', functionResult));
     return { text, status: 'failed', warnings };
   }
-  const functionReplacement =
-    region === 'arizonaMobile'
-      ? `function update.download()\n\tOpenURL("${url}")\nend\n\nnet.my_ip = {`
-      : `function update.download()\n\tOpenURL("${url}")\nend\n\nfunction downloadLogo()`;
-  let next = text.replace(functionPattern, functionReplacement);
+  let next = functionResult.text;
   for (const item of replacements) {
-    const result = replaceOnce(next, item.anchor, item.replacement);
+    const result = applyReplacement(next, item);
     if (!result.ok) {
-      warnings.push(`Update Redirect: anchor not found (${item.label})`);
+      warnings.push(replacementWarning(`Update Redirect: ${item.label}`, result));
       return { text, status: 'failed', warnings };
     }
     next = result.text;
@@ -849,12 +1063,16 @@ function applyUpdateRedirect(text: string, region: SourceRegion): { text: string
   return { text: next, status: 'applied', warnings };
 }
 
-const DISABLE_UPDATE_CHECK_REPLACEMENTS: Record<KnownRegion, Replacement[]> = {
+const UPDATE_CHECK_PATTERN = /function update\.check\((?<args>[^)]*)\)\n/;
+const updateCheckReplacement = (match: RegExpMatchArray) =>
+  `function update.check(${match.groups?.args})\n\tdo return end -- PATCH: disableUpdateCheck\n`;
+
+const DISABLE_UPDATE_CHECK_REPLACEMENTS: Record<KnownRegion, AnyReplacement[]> = {
   arizonaPc: [
     {
       label: 'update.check',
-      anchor: 'function update.check()\n',
-      replacement: 'function update.check()\n\tdo return end -- PATCH: disableUpdateCheck\n',
+      pattern: UPDATE_CHECK_PATTERN,
+      replacement: updateCheckReplacement,
     },
     {
       label: 'arzt.reupdate',
@@ -867,15 +1085,15 @@ const DISABLE_UPDATE_CHECK_REPLACEMENTS: Record<KnownRegion, Replacement[]> = {
   rodinaPc: [
     {
       label: 'update.check',
-      anchor: 'function update.check()\n',
-      replacement: 'function update.check()\n\tdo return end -- PATCH: disableUpdateCheck\n',
+      pattern: UPDATE_CHECK_PATTERN,
+      replacement: updateCheckReplacement,
     },
   ],
   arizonaMobile: [
     {
       label: 'update.check',
-      anchor: 'function update.check(arg_247_0)\n',
-      replacement: 'function update.check(arg_247_0)\n\tdo return end -- PATCH: disableUpdateCheck\n',
+      pattern: UPDATE_CHECK_PATTERN,
+      replacement: updateCheckReplacement,
     },
   ],
 };
@@ -903,33 +1121,53 @@ function applyIgnoreDisabledCommands(
 }
 
 interface OfflineConfig {
-  forcedFlag: string;
-  casamodeAnchor: string;
-  cleanAnchor: string;
-  cleanReplacement: string;
+  forcedFlag: RegExp;
+  casamode: Replacement;
+  clean: Replacement;
 }
 
 const OFFLINE_CONFIGS: Record<KnownRegion, OfflineConfig> = {
   arizonaPc: {
-    forcedFlag: 'var_0_25.casa.server_forced = true',
-    casamodeAnchor:
-      '\t\t\tif var_637_0.arizona_pc.status == true then\n\t\t\t\tvar_0_25.casa.server_forced = true\n\t\t\t\tvar_0_25.casa.fail(var_637_0.arizona_pc.info or "Server maintenance", false)\n\t\t\tend\n',
-    cleanAnchor: '\t\t\tvar_0_25.offline.state = var_637_0.arizona_pc.status == true\n',
-    cleanReplacement: '\t\t\tvar_0_25.offline.state = false -- PATCH: ignoreServerOffline\n',
+    forcedFlag: /\.casa\.server_forced = true/,
+    casamode: {
+      label: 'casamode checkOffline',
+      anchor:
+        '\t\t\tif var_637_0.arizona_pc.status == true then\n\t\t\t\tvar_0_25.casa.server_forced = true\n\t\t\t\tvar_0_25.casa.fail(var_637_0.arizona_pc.info or "Server maintenance", false)\n\t\t\tend\n',
+      replacement: '\t\t\t-- PATCH: ignoreServerOffline\n',
+    },
+    clean: {
+      label: 'checkOffline',
+      anchor: '\t\t\tvar_0_25.offline.state = var_637_0.arizona_pc.status == true\n',
+      replacement: '\t\t\tvar_0_25.offline.state = false -- PATCH: ignoreServerOffline\n',
+    },
   },
   rodinaPc: {
-    forcedFlag: 'var_0_24.casa.server_forced = true',
-    casamodeAnchor:
-      '\t\t\tif var_474_0.rodina_pc.status == true then\n\t\t\t\tvar_0_24.casa.server_forced = true\n\t\t\t\tvar_0_24.casa.fail(var_474_0.rodina_pc.info or "Server maintenance", false)\n\t\t\tend\n',
-    cleanAnchor: '\t\t\tvar_0_24.offline.state = var_474_0.rodina_pc.status == true\n',
-    cleanReplacement: '\t\t\tvar_0_24.offline.state = false -- PATCH: ignoreServerOffline\n',
+    forcedFlag: /\.casa\.server_forced = true/,
+    casamode: {
+      label: 'casamode checkOffline',
+      anchor:
+        '\t\t\tif var_474_0.rodina_pc.status == true then\n\t\t\t\tvar_0_24.casa.server_forced = true\n\t\t\t\tvar_0_24.casa.fail(var_474_0.rodina_pc.info or "Server maintenance", false)\n\t\t\tend\n',
+      replacement: '\t\t\t-- PATCH: ignoreServerOffline\n',
+    },
+    clean: {
+      label: 'checkOffline',
+      anchor: '\t\t\tvar_0_24.offline.state = var_474_0.rodina_pc.status == true\n',
+      replacement: '\t\t\tvar_0_24.offline.state = false -- PATCH: ignoreServerOffline\n',
+    },
   },
   arizonaMobile: {
-    forcedFlag: 'var_0_77.casa.server_forced = true',
-    casamodeAnchor:
-      '\t\t\tif var_1195_0.arizona_mobile.status == true then\n\t\t\t\tvar_0_77.casa.server_forced = true\n\t\t\t\tvar_0_77.casa.fail(var_1195_0.arizona_mobile.status_info or "Server maintenance", false)\n\t\t\tend\n',
-    cleanAnchor: '\t\t\tvar_0_77.offline.state = var_1195_0.arizona_mobile.status == true\n',
-    cleanReplacement: '\t\t\tvar_0_77.offline.state = false -- PATCH: ignoreServerOffline\n',
+    forcedFlag: /\.casa\.server_forced = true/,
+    casamode: {
+      label: 'casamode checkOffline',
+      anchor:
+        '\t\t\tif var_1195_0.arizona_mobile.status == true then\n\t\t\t\tvar_0_77.casa.server_forced = true\n\t\t\t\tvar_0_77.casa.fail(var_1195_0.arizona_mobile.status_info or "Server maintenance", false)\n\t\t\tend\n',
+      replacement: '\t\t\t-- PATCH: ignoreServerOffline\n',
+    },
+    clean: {
+      label: 'checkOffline',
+      anchor: '\t\t\tvar_0_77.offline.state = var_1195_0.arizona_mobile.status == true\n',
+      replacement: '\t\t\tvar_0_77.offline.state = false -- PATCH: ignoreServerOffline\n',
+    },
   },
 };
 
@@ -939,15 +1177,19 @@ function applyIgnoreServerOffline(
 ): { text: string; status: 'applied' | 'skipped' | 'failed'; warnings: string[] } {
   const marker = '-- PATCH: ignoreServerOffline';
   if (text.includes(marker)) return { text, status: 'skipped', warnings: [] };
-  const config = OFFLINE_CONFIGS[region];
-  if (text.includes(config.forcedFlag)) {
-    const result = replaceOnce(text, config.casamodeAnchor, '\t\t\t-- PATCH: ignoreServerOffline\n');
-    if (result.ok) return { text: result.text, status: 'applied', warnings: [] };
-    return { text, status: 'failed', warnings: ['ignoreServerOffline: anchor not found (casamode checkOffline)'] };
+  const guard = matchOnceRegex(text, /function checkOffline\([^)]*\)/);
+  if (!guard.match) {
+    return {
+      text,
+      status: 'failed',
+      warnings: [replacementWarning('ignoreServerOffline: checkOffline', { reason: guard.reason })],
+    };
   }
-  const result = replaceOnce(text, config.cleanAnchor, config.cleanReplacement);
+  const config = OFFLINE_CONFIGS[region];
+  const item = config.forcedFlag.test(text) ? config.casamode : config.clean;
+  const result = applyReplacement(text, item);
   if (result.ok) return { text: result.text, status: 'applied', warnings: [] };
-  return { text, status: 'failed', warnings: ['ignoreServerOffline: anchor not found (checkOffline)'] };
+  return { text, status: 'failed', warnings: [replacementWarning(`ignoreServerOffline: ${item.label}`, result)] };
 }
 
 const COMMANDS_BEFORE_AUTH_REPLACEMENTS: Record<KnownRegion, Replacement[]> = {
@@ -976,38 +1218,11 @@ const COMMANDS_BEFORE_AUTH_REPLACEMENTS: Record<KnownRegion, Replacement[]> = {
   ],
 };
 
-interface ApiMirrorConfig {
-  domainPrefix: string;
-  pingPrefix: string;
-  domainOriginal: string;
-  pingOriginal: string;
-}
-
-const API_MIRROR_CONFIGS: Record<KnownRegion, ApiMirrorConfig> = {
-  arizonaPc: {
-    domainPrefix: '\t\tlocal var_273_1 = ',
-    pingPrefix: '\tlocal var_274_0 = ',
-    domainOriginal:
-      '\t\tlocal var_273_1 = var_0_25.region.v == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n',
-    pingOriginal:
-      '\tlocal var_274_0 = arg_274_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\n',
-  },
-  rodinaPc: {
-    domainPrefix: '\t\tlocal var_212_1 = ',
-    pingPrefix: '\tlocal var_213_0 = ',
-    domainOriginal:
-      '\t\tlocal var_212_1 = var_0_24.region.v == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n',
-    pingOriginal:
-      '\tlocal var_213_0 = arg_213_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\n',
-  },
-  arizonaMobile: {
-    domainPrefix: '\t\tlocal var_192_1 = ',
-    pingPrefix: '\tlocal var_226_0 = ',
-    domainOriginal:
-      '\t\tlocal var_192_1 = var_0_77.region[0] == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n',
-    pingOriginal:
-      '\tlocal var_226_0 = arg_226_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\n',
-  },
+const API_MIRROR_PATTERNS = {
+  domain:
+    /\t\tlocal (?<local>var_\d+_\d+) = var_\d+_\d+\.region(?:\.v|\[0\]) == REGION_RUSSIA and "https:\/\/api\.arztools\.ru" or "https:\/\/api\.arztools\.tech"\n/,
+  ping:
+    /\tlocal (?<local>var_\d+_\d+) = arg_\d+_\d+ == REGION_RUSSIA and "https:\/\/api\.arztools\.ru\/generate_204" or "https:\/\/api\.arztools\.tech\/generate_204"\n/,
 };
 
 const API_MIRRORS = {
@@ -1017,10 +1232,8 @@ const API_MIRRORS = {
 
 function applyApiMirror(
   text: string,
-  region: KnownRegion,
   id: 'apiMirrorTech' | 'apiMirrorRu',
 ): { text: string; status: 'applied' | 'skipped' | 'failed'; warnings: string[] } {
-  const config = API_MIRROR_CONFIGS[region];
   const selected = API_MIRRORS[id];
   const otherId = id === 'apiMirrorTech' ? 'apiMirrorRu' : 'apiMirrorTech';
   const other = API_MIRRORS[otherId];
@@ -1028,23 +1241,47 @@ function applyApiMirror(
   const otherMarker = `-- PATCH: ${otherId}`;
   if (text.includes(selectedMarker)) return { text, status: 'skipped', warnings: [] };
 
-  const domainForced = `${config.domainPrefix}"${selected.domain}" ${selectedMarker}\n`;
-  const pingForced = `${config.pingPrefix}"${selected.ping}" ${selectedMarker}\n`;
-
-  if (text.includes(otherMarker)) {
-    const otherDomain = `${config.domainPrefix}"${other.domain}" ${otherMarker}\n`;
-    const otherPing = `${config.pingPrefix}"${other.ping}" ${otherMarker}\n`;
-    const domainResult = replaceOnce(text, otherDomain, domainForced);
-    if (!domainResult.ok) return { text, status: 'failed', warnings: ['API Mirror: anchor not found (net.domain)'] };
-    const pingResult = replaceOnce(domainResult.text, otherPing, pingForced);
-    if (!pingResult.ok) return { text, status: 'failed', warnings: ['API Mirror: anchor not found (net.ping)'] };
-    return { text: pingResult.text, status: 'applied', warnings: [] };
+  const domainGuard = matchOnceRegex(text, /net\.domain\s*=/);
+  if (!domainGuard.match) {
+    return {
+      text,
+      status: 'failed',
+      warnings: [replacementWarning('API Mirror: net.domain', { reason: domainGuard.reason })],
+    };
+  }
+  const pingGuard = matchOnceRegex(text, /function net\.ping\([^)]*\)/);
+  if (!pingGuard.match) {
+    return {
+      text,
+      status: 'failed',
+      warnings: [replacementWarning('API Mirror: net.ping', { reason: pingGuard.reason })],
+    };
   }
 
-  const domainResult = replaceOnce(text, config.domainOriginal, domainForced);
-  if (!domainResult.ok) return { text, status: 'failed', warnings: ['API Mirror: anchor not found (net.domain)'] };
-  const pingResult = replaceOnce(domainResult.text, config.pingOriginal, pingForced);
-  if (!pingResult.ok) return { text, status: 'failed', warnings: ['API Mirror: anchor not found (net.ping)'] };
+  const switching = text.includes(otherMarker);
+  const domainPattern = switching
+    ? new RegExp(`\\t\\tlocal (?<local>var_\\d+_\\d+) = "${escapeRegex(other.domain)}" ${escapeRegex(otherMarker)}\\n`)
+    : API_MIRROR_PATTERNS.domain;
+  const pingPattern = switching
+    ? new RegExp(`\\tlocal (?<local>var_\\d+_\\d+) = "${escapeRegex(other.ping)}" ${escapeRegex(otherMarker)}\\n`)
+    : API_MIRROR_PATTERNS.ping;
+
+  const domainResult = replaceOnceRegex(
+    text,
+    domainPattern,
+    (match) => `\t\tlocal ${match.groups?.local} = "${selected.domain}" ${selectedMarker}\n`,
+  );
+  if (!domainResult.ok) {
+    return { text, status: 'failed', warnings: [replacementWarning('API Mirror: net.domain', domainResult)] };
+  }
+  const pingResult = replaceOnceRegex(
+    domainResult.text,
+    pingPattern,
+    (match) => `\tlocal ${match.groups?.local} = "${selected.ping}" ${selectedMarker}\n`,
+  );
+  if (!pingResult.ok) {
+    return { text, status: 'failed', warnings: [replacementWarning('API Mirror: net.ping', pingResult)] };
+  }
   return { text: pingResult.text, status: 'applied', warnings: [] };
 }
 
@@ -1146,16 +1383,16 @@ const IGNORE_LEVEL_CHECKS_REPLACEMENTS: Record<KnownRegion, Replacement[]> = {
     {
       label: 'level check goh',
       anchor:
-        '\t\tif quick.i.lvl < 3 then\n\t\t\treturn chatError("Команда доступна с 3-го уровня!")\n\t\tend\n\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_767_0) or 1\n',
+        '\t\tif quick.i.lvl < 3 then\n\t\t\treturn chatError("Команда доступна с 3-го уровня!")\n\t\tend\n\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_767_0) or 1\n\t\tcheck_hb.type = 1\n',
       replacement:
-        '\t\t-- PATCH: ignoreLevelChecks\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_767_0) or 1\n',
+        '\t\t-- PATCH: ignoreLevelChecks\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_767_0) or 1\n\t\tcheck_hb.type = 1\n',
     },
     {
       label: 'level check gob',
       anchor:
-        '\t\tif quick.i.lvl < 3 then\n\t\t\treturn chatError("Команда доступна с 3-го уровня!")\n\t\tend\n\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_768_0) or 1\n',
+        '\t\tif quick.i.lvl < 3 then\n\t\t\treturn chatError("Команда доступна с 3-го уровня!")\n\t\tend\n\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_768_0) or 1\n\t\tcheck_hb.type = 2\n',
       replacement:
-        '\t\t-- PATCH: ignoreLevelChecks\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_768_0) or 1\n',
+        '\t\t-- PATCH: ignoreLevelChecks\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_768_0) or 1\n\t\tcheck_hb.type = 2\n',
     },
   ],
   arizonaMobile: [
@@ -1249,12 +1486,12 @@ export function applyPatches(source: string, options: PatchOptions): PatchResult
   if (options.debugMode) {
     const result = applyDebugMode(text, region);
     text = result.text;
-    record('debugMode', result.status);
+    record('debugMode', result.status, result.warnings);
   }
   if (options.developerMode) {
     const result = applyDeveloperMode(text);
     text = result.text;
-    record('developerMode', result.status);
+    record('developerMode', result.status, result.warnings);
   }
   if (options.casamode) {
     const result = applyCasaMode(text, region);
@@ -1264,7 +1501,7 @@ export function applyPatches(source: string, options: PatchOptions): PatchResult
   if (options.rakhmetMode) {
     const result = applyRakhmetMode(text, region);
     text = result.text;
-    record('rakhmetMode', result.status);
+    record('rakhmetMode', result.status, result.warnings);
   }
   if (options.updateRedirect) {
     const result = applyUpdateRedirect(text, region);
@@ -1277,9 +1514,13 @@ export function applyPatches(source: string, options: PatchOptions): PatchResult
     record('disableUpdateCheck', result.status, result.warnings);
   }
   if (options.commandsBeforeAuth) {
-    const result = applyReplacements(text, COMMANDS_BEFORE_AUTH_REPLACEMENTS[region], '-- PATCH: commandsBeforeAuth');
-    text = result.text;
-    record('commandsBeforeAuth', result.status, result.warnings);
+    if (!/sampRegisterChatCommand/.test(text)) {
+      record('commandsBeforeAuth', 'failed', ['commandsBeforeAuth: anchor not found (sampRegisterChatCommand)']);
+    } else {
+      const result = applyReplacements(text, COMMANDS_BEFORE_AUTH_REPLACEMENTS[region], '-- PATCH: commandsBeforeAuth');
+      text = result.text;
+      record('commandsBeforeAuth', result.status, result.warnings);
+    }
   }
   if (options.ignoreDisabledCommands) {
     const result = applyIgnoreDisabledCommands(text, region);
@@ -1295,7 +1536,7 @@ export function applyPatches(source: string, options: PatchOptions): PatchResult
     warnings.push('API Mirror: выберите только одно зеркало (.tech или .ru)');
   } else if (options.apiMirrorTech || options.apiMirrorRu) {
     const id = options.apiMirrorTech ? 'apiMirrorTech' : 'apiMirrorRu';
-    const result = applyApiMirror(text, region, id);
+    const result = applyApiMirror(text, id);
     text = result.text;
     record(id, result.status, result.warnings);
   }
