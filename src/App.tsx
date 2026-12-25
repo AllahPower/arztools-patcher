@@ -9,23 +9,69 @@ import { StatusBar, type Stage } from './components/StatusBar';
 import { UpdatePanel } from './components/UpdatePanel';
 import { encodeCp1251 } from './core/cp1251';
 import { parseBytecodeHeader, type BytecodeHeader, type DecompileOptions } from './core/decompiler';
+import { decodeLuaSource } from './core/fileDecode';
 import { formatBytes } from './core/format';
 import {
   applyPatches,
   DEFAULT_PATCH_OPTIONS,
+  detectSourceRegion,
   parseScriptVersion,
   type PatchOptions,
   type PatchResult,
 } from './core/patcher';
+import { readJsonStorage, writeJsonStorage } from './core/storage';
 import { downloadBinary, fetchVersionInfo, type RegionId } from './core/updates';
 import { useDecompiler } from './hooks/useDecompiler';
+import { useTheme } from './hooks/useTheme';
 import { useUpdater } from './hooks/useUpdater';
 
 const REGION_IDS: RegionId[] = ['arizonaPc', 'rodinaPc', 'arizonaMobile'];
+const REGION_KEY = 'arztools-patcher:region';
+const PATCH_KEY = 'arztools-patcher:patches';
+const DECOMPILE_KEY = 'arztools-patcher:decompiler';
+
+const DEFAULT_DECOMPILE_OPTIONS: DecompileOptions = {
+  ignoreDebugInfo: false,
+  minimizeDiffs: false,
+  unrestrictedAscii: true,
+};
 
 function parseDownloadRegion(): RegionId | null {
   const value = new URLSearchParams(window.location.search).get('download');
   return value && (REGION_IDS as string[]).includes(value) ? (value as RegionId) : null;
+}
+
+function loadInitialRegion(downloadRegion: RegionId | null): RegionId {
+  if (downloadRegion) return downloadRegion;
+  const saved = readJsonStorage<string>(REGION_KEY);
+  return saved && (REGION_IDS as string[]).includes(saved) ? (saved as RegionId) : 'arizonaPc';
+}
+
+function loadInitialPatchOptions(): PatchOptions {
+  const saved = readJsonStorage<Partial<PatchOptions>>(PATCH_KEY);
+  if (!saved || typeof saved !== 'object') return DEFAULT_PATCH_OPTIONS;
+  return {
+    debugMode: typeof saved.debugMode === 'boolean' ? saved.debugMode : DEFAULT_PATCH_OPTIONS.debugMode,
+    developerMode: typeof saved.developerMode === 'boolean' ? saved.developerMode : DEFAULT_PATCH_OPTIONS.developerMode,
+    casamode: typeof saved.casamode === 'boolean' ? saved.casamode : DEFAULT_PATCH_OPTIONS.casamode,
+    rakhmetMode: typeof saved.rakhmetMode === 'boolean' ? saved.rakhmetMode : DEFAULT_PATCH_OPTIONS.rakhmetMode,
+    updateRedirect: typeof saved.updateRedirect === 'boolean' ? saved.updateRedirect : DEFAULT_PATCH_OPTIONS.updateRedirect,
+  };
+}
+
+function loadInitialDecompileOptions(): DecompileOptions {
+  const saved = readJsonStorage<Partial<DecompileOptions>>(DECOMPILE_KEY);
+  if (!saved || typeof saved !== 'object') return DEFAULT_DECOMPILE_OPTIONS;
+  return {
+    ignoreDebugInfo:
+      typeof saved.ignoreDebugInfo === 'boolean' ? saved.ignoreDebugInfo : DEFAULT_DECOMPILE_OPTIONS.ignoreDebugInfo,
+    minimizeDiffs:
+      typeof saved.minimizeDiffs === 'boolean' ? saved.minimizeDiffs : DEFAULT_DECOMPILE_OPTIONS.minimizeDiffs,
+    unrestrictedAscii:
+      typeof saved.unrestrictedAscii === 'boolean'
+        ? saved.unrestrictedAscii
+        : DEFAULT_DECOMPILE_OPTIONS.unrestrictedAscii,
+  };
 }
 
 function downloadBlob(bytes: Uint8Array, name: string, type: string) {
@@ -38,12 +84,13 @@ function downloadBlob(bytes: Uint8Array, name: string, type: string) {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export default function App() {
   const initialDownload = useMemo(() => parseDownloadRegion(), []);
-  const [regionId, setRegionId] = useState<RegionId>(initialDownload ?? 'arizonaPc');
+  const { preference: themePreference, resolvedTheme, setPreference: setThemePreference } = useTheme();
+  const [regionId, setRegionId] = useState<RegionId>(() => loadInitialRegion(initialDownload));
   const [autoDownload, setAutoDownload] = useState(Boolean(initialDownload));
   const autoStarted = useRef(false);
   const updater = useUpdater(regionId);
@@ -54,12 +101,9 @@ export default function App() {
   const [fileSize, setFileSize] = useState(0);
   const [fileBytes, setFileBytes] = useState<Uint8Array | null>(null);
   const [fileHeader, setFileHeader] = useState<BytecodeHeader | null>(null);
-  const [decompileOptions, setDecompileOptions] = useState<DecompileOptions>({
-    ignoreDebugInfo: false,
-    minimizeDiffs: false,
-    unrestrictedAscii: true,
-  });
-  const [patchOptions, setPatchOptions] = useState<PatchOptions>(DEFAULT_PATCH_OPTIONS);
+  const [sourceEncoding, setSourceEncoding] = useState<'utf-8' | 'cp1251' | null>(null);
+  const [decompileOptions, setDecompileOptions] = useState<DecompileOptions>(() => loadInitialDecompileOptions());
+  const [patchOptions, setPatchOptions] = useState<PatchOptions>(() => loadInitialPatchOptions());
   const [baseSource, setBaseSource] = useState('');
   const [source, setSource] = useState('');
   const [sourceVersion, setSourceVersion] = useState(0);
@@ -67,14 +111,59 @@ export default function App() {
   const [compiled, setCompiled] = useState<Uint8Array | null>(null);
   const [compiledHeader, setCompiledHeader] = useState<BytecodeHeader | null>(null);
   const [stage, setStage] = useState<Stage>('idle');
-  const [message, setMessage] = useState('Загрузите файл или скачайте arztools.luac');
+  const [message, setMessage] = useState('Загрузите файл или скачайте свежую версию arztools');
   const [error, setError] = useState<string | null>(null);
   const [timings, setTimings] = useState<{ decompile?: number; compile?: number }>({});
 
-  const busy = stage === 'fetching' || stage === 'downloading' || stage === 'decompiling' || stage === 'patching' || stage === 'compiling';
+  const busy =
+    stage === 'fetching' ||
+    stage === 'downloading' ||
+    stage === 'decompiling' ||
+    stage === 'patching' ||
+    stage === 'compiling';
   const loadedVersion = useMemo(() => (baseSource ? parseScriptVersion(baseSource) : null), [baseSource]);
+  const detectedRegion = useMemo(() => (baseSource ? detectSourceRegion(baseSource) : 'unknown'), [baseSource]);
+  const hasBytecode = Boolean(fileBytes && fileHeader?.valid);
+
+  useEffect(() => {
+    if (!initialDownload) writeJsonStorage(REGION_KEY, regionId);
+  }, [initialDownload, regionId]);
+
+  useEffect(() => {
+    writeJsonStorage(PATCH_KEY, patchOptions);
+  }, [patchOptions]);
+
+  useEffect(() => {
+    writeJsonStorage(DECOMPILE_KEY, decompileOptions);
+  }, [decompileOptions]);
 
   const readEditorValue = useCallback(() => editorRef.current?.getValue() ?? source, [source]);
+
+  const runPatchAndCompile = useCallback(
+    async (rawSource: string) => {
+      setStage('patching');
+      setMessage('Применение патчей…');
+      const patched = applyPatches(rawSource, patchOptions);
+      setPatchResult(patched);
+      setSource(patched.source);
+      setSourceVersion((value) => value + 1);
+      if (patched.warnings.length > 0) {
+        setStage('error');
+        setError(`Патчи не применены: ${patched.warnings.join('; ')}`);
+        return;
+      }
+
+      setStage('compiling');
+      setMessage('Компиляция…');
+      const result = await compileSource(patched.source);
+      setCompiled(result.bytecode);
+      setCompiledHeader(parseBytecodeHeader(result.bytecode));
+      setTimings((previous) => ({ ...previous, compile: result.elapsedMs }));
+      setStage('done');
+      setMessage(`Байткод собран: ${formatBytes(result.bytecode.length)}`);
+    },
+    [compileSource, patchOptions],
+  );
 
   const runPipeline = useCallback(
     async (bytes: Uint8Array, name: string) => {
@@ -85,54 +174,43 @@ export default function App() {
       setBaseSource('');
       setSource('');
       setSourceVersion((value) => value + 1);
+      setSourceEncoding(null);
       setTimings({});
       setFileName(name);
       setFileSize(bytes.length);
       setFileBytes(bytes);
+
       const header = parseBytecodeHeader(bytes);
       setFileHeader(header);
-      if (!header.valid) {
-        setStage('error');
-        setError('Файл не является LuaJIT-байткодом: нет сигнатуры 1b 4c 4a.');
-        return;
-      }
-      try {
-        setStage('decompiling');
-        setMessage('Декомпиляция…');
-        const decompiled = await decompileBytes(bytes, decompileOptions);
-        setBaseSource(decompiled.sourceText);
-        setSource(decompiled.sourceText);
-        setSourceVersion((value) => value + 1);
-        setTimings({ decompile: decompiled.elapsedMs });
 
-        let finalSource = decompiled.sourceText;
-        setStage('patching');
-        setMessage('Применение патчей…');
-        const patched = applyPatches(decompiled.sourceText, patchOptions);
-        setPatchResult(patched);
-        finalSource = patched.source;
-        setSource(patched.source);
-        setSourceVersion((value) => value + 1);
-        if (patched.warnings.length > 0) {
+      try {
+        let loadedText = '';
+        if (header.valid) {
+          setStage('decompiling');
+          setMessage('Декомпиляция…');
+          const decompiled = await decompileBytes(bytes, decompileOptions);
+          loadedText = decompiled.sourceText;
+          setTimings({ decompile: decompiled.elapsedMs });
+        } else if (name.toLowerCase().endsWith('.lua')) {
+          const decoded = decodeLuaSource(bytes);
+          loadedText = decoded.text;
+          setSourceEncoding(decoded.encoding);
+        } else {
           setStage('error');
-          setError(`Патчи не применены: ${patched.warnings.join('; ')}`);
+          setError('Файл не является LuaJIT-байткодом: нет сигнатуры 1b 4c 4a');
           return;
         }
 
-        setStage('compiling');
-        setMessage('Компиляция…');
-        const result = await compileSource(finalSource);
-        setCompiled(result.bytecode);
-        setCompiledHeader(parseBytecodeHeader(result.bytecode));
-        setTimings((previous) => ({ ...previous, compile: result.elapsedMs }));
-        setStage('done');
-        setMessage(`Байткод собран: ${formatBytes(result.bytecode.length)}`);
+        setBaseSource(loadedText);
+        setSource(loadedText);
+        setSourceVersion((value) => value + 1);
+        await runPatchAndCompile(loadedText);
       } catch (caught) {
         setStage('error');
         setError(caught instanceof Error ? caught.message : String(caught));
       }
     },
-    [compileSource, decompileBytes, decompileOptions, patchOptions],
+    [decompileBytes, decompileOptions, runPatchAndCompile],
   );
 
   const handleFile = useCallback(
@@ -151,7 +229,7 @@ export default function App() {
   const handleDownloadAndPatch = useCallback(async () => {
     setError(null);
     setStage('fetching');
-    setMessage('Проверка version.json…');
+    setMessage('Проверка версии…');
     try {
       const info = updater.versionInfo ?? (await fetchVersionInfo(regionId));
       setStage('downloading');
@@ -172,17 +250,17 @@ export default function App() {
 
   useEffect(() => {
     if (!autoDownload || !compiled) return;
-    if (regionId === 'arizonaMobile') {
+    if (regionId === 'arizonaMobile' || detectedRegion === 'arizonaMobile') {
       downloadBlob(encodeCp1251(readEditorValue()), 'arztools.patched.lua', 'application/octet-stream');
     } else {
       downloadBlob(compiled, 'arztools.luac', 'application/octet-stream');
     }
     setAutoDownload(false);
-  }, [autoDownload, compiled, readEditorValue, regionId]);
+  }, [autoDownload, compiled, detectedRegion, readEditorValue, regionId]);
 
   const handleDecompile = useCallback(async () => {
-    if (fileBytes) await runPipeline(fileBytes, fileName);
-  }, [fileBytes, fileName, runPipeline]);
+    if (fileBytes && fileHeader?.valid) await runPipeline(fileBytes, fileName);
+  }, [fileBytes, fileHeader, fileName, runPipeline]);
 
   const handleApplyPatches = useCallback(() => {
     if (!baseSource) return;
@@ -201,9 +279,9 @@ export default function App() {
     setStage('patched');
     setError(null);
     if (patched.applied.length > 0) {
-      setMessage('Патчи применены — скомпилируйте для получения .luac');
+      setMessage('Патчи применены — нажмите «Скомпилировать» для .luac');
     } else if (patched.skipped.length > 0) {
-      setMessage('Патчи уже применены в исходнике');
+      setMessage('Выбранные патчи уже есть в исходнике');
     } else {
       setMessage('Патчи не выбраны');
     }
@@ -228,6 +306,17 @@ export default function App() {
     }
   }, [compileSource, readEditorValue]);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && source && !busy) {
+        event.preventDefault();
+        void handleCompile();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busy, handleCompile, source]);
+
   const handleSourceEdit = useCallback(() => {
     if (!compiled && stage !== 'done' && stage !== 'patched') return;
     setCompiled(null);
@@ -244,7 +333,7 @@ export default function App() {
     setCompiledHeader(null);
     setTimings((previous) => ({ decompile: previous.decompile }));
     setStage('idle');
-    setMessage('Исходник сброшен');
+    setMessage('Исходник сброшен к исходному состоянию');
     setError(null);
   }, [baseSource]);
 
@@ -262,16 +351,17 @@ export default function App() {
   }, [readEditorValue]);
 
   const handleDownloadBytecode = useCallback(() => {
-    if (!compiled || regionId === 'arizonaMobile') return;
+    const effectiveRegion = detectedRegion !== 'unknown' ? detectedRegion : regionId;
+    if (!compiled || effectiveRegion === 'arizonaMobile') return;
     if (compiledHeader?.bitop || compiledHeader?.fr2) return;
     downloadBlob(compiled, 'arztools.luac', 'application/octet-stream');
-  }, [compiled, compiledHeader, regionId]);
+  }, [compiled, compiledHeader, detectedRegion, regionId]);
 
   return (
     <div className="app">
-      <Header />
+      <Header themePreference={themePreference} onThemeChange={setThemePreference} />
       <main className="layout">
-        <aside className="sidebar">
+        <aside className="sidebar" aria-label="Панель управления патчером">
           <UpdatePanel
             regionId={regionId}
             onRegionChange={setRegionId}
@@ -289,6 +379,8 @@ export default function App() {
             fileName={fileName}
             fileSize={fileSize}
             header={fileHeader}
+            sourceEncoding={sourceEncoding}
+            detectedRegion={detectedRegion}
             onFile={handleFile}
             disabled={busy}
           />
@@ -296,7 +388,7 @@ export default function App() {
             options={decompileOptions}
             onChange={setDecompileOptions}
             onDecompile={handleDecompile}
-            hasFile={Boolean(fileBytes)}
+            hasBytecode={hasBytecode}
             busy={busy}
           />
           <PatchPanel
@@ -314,9 +406,10 @@ export default function App() {
             busy={busy}
             version={loadedVersion ?? updater.versionInfo?.version}
             regionId={regionId}
+            detectedRegion={detectedRegion}
           />
         </aside>
-        <section className="workspace">
+        <section className="workspace" aria-label="Рабочая область редактора">
           <StatusBar stage={stage} message={message} error={error} timings={timings} />
           <SourceView
             source={source}
@@ -325,6 +418,7 @@ export default function App() {
             onCopy={handleCopy}
             onEdit={handleSourceEdit}
             disabled={busy}
+            theme={resolvedTheme}
           />
         </section>
       </main>

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { IconInfo } from './Icons';
 
 interface ToggleProps {
   label: string;
@@ -27,7 +28,7 @@ export function Toggle({ label, hint, info, checked, onChange, disabled }: Toggl
       <div className="toggle-row">
         <button
           type="button"
-          className={`toggle ${checked ? 'toggle--on' : ''}`}
+          className={`toggle${checked ? ' toggle--on' : ''}`}
           role="switch"
           aria-checked={checked}
           disabled={disabled}
@@ -45,12 +46,13 @@ export function Toggle({ label, hint, info, checked, onChange, disabled }: Toggl
           <button
             type="button"
             className="info-tip__button"
-            aria-label={`Что делает ${label}`}
+            aria-label={`Подробнее: ${label}`}
             aria-expanded={open}
             aria-controls={id}
+            title={`Подробнее: ${label}`}
             onClick={() => setOpen((value) => !value)}
           >
-            i
+            <IconInfo />
           </button>
         )}
       </div>
