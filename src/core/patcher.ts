@@ -1,4 +1,18 @@
-export type PatchId = 'debugMode' | 'developerMode' | 'casamode' | 'rakhmetMode' | 'updateRedirect';
+export type PatchId =
+  | 'debugMode'
+  | 'developerMode'
+  | 'casamode'
+  | 'rakhmetMode'
+  | 'updateRedirect'
+  | 'disableUpdateCheck'
+  | 'ignoreDisabledCommands'
+  | 'ignoreServerOffline'
+  | 'commandsBeforeAuth'
+  | 'apiMirrorTech'
+  | 'apiMirrorRu'
+  | 'removeAoDelay'
+  | 'ignoreLevelChecks'
+  | 'betaChannel';
 
 export type PatchOptions = Record<PatchId, boolean>;
 
@@ -15,22 +29,50 @@ export const PATCH_LABELS: Record<PatchId, string> = {
   casamode: 'Offline Mode',
   rakhmetMode: 'Admin Redirector',
   updateRedirect: 'Update Redirect',
+  disableUpdateCheck: 'Disable Update Check',
+  ignoreDisabledCommands: 'Ignore Disabled Commands',
+  ignoreServerOffline: 'Ignore Server Offline',
+  commandsBeforeAuth: 'Commands Before Auth',
+  apiMirrorTech: 'API Mirror (.tech)',
+  apiMirrorRu: 'API Mirror (.ru)',
+  removeAoDelay: 'Remove /ao Delay',
+  ignoreLevelChecks: 'Ignore Level Checks',
+  betaChannel: 'Beta Channel',
 };
 
 export const PATCH_DESCRIPTIONS: Record<PatchId, string> = {
-  rakhmetMode:
-    'Собирает список администраторов из сообщений чата и сохраняет его в глобальную переменную AdminRedirector для ваших других скриптов. В чат и консоль ничего лишнего не выводит.',
   casamode:
-    'Позволяет запускать и использовать скрипт, когда облачный сервер arztools недоступен или зависла авторизация. Повторяет неудачные запросы и добавляет команды /casamode и /offlinemode для ручного переключения.',
+    'Позволяет работать со скриптом, когда сервер arztools недоступен или зависла авторизация. Повторяет неудачные запросы и добавляет команды /casamode и /offlinemode.',
   updateRedirect:
-    'Заменяет действие кнопки «Установить обновление» в игре: вместо скачивания оригинала откроет эту страницу и сразу загрузит пропатченную версию.',
-  debugMode:
-    'Включает отладочный режим (DEBUG_MODE): в чат и консоль MoonLoader выводятся служебные сообщения [Debug], а в меню появляются дополнительные данные.',
+    'Меняет кнопку «Установить обновление» в игре: вместо оригинала откроет эту страницу и сразу скачает пропатченную версию.',
   developerMode:
-    'Открывает функции разработчика: консольные команды arzt.offline, arzt.editstyle (редактор стиля ImGui) и arzt.updatedelay, а также сброс задержки обновления по клику на логотип.',
+    'Открывает функции разработчика: команды arzt.offline, arzt.editstyle (редактор стиля ImGui) и arzt.updatedelay, а также сброс задержки обновления по клику на логотип.',
+  debugMode:
+    'Включает отладочный режим (DEBUG_MODE): выводит служебные сообщения [Debug] в чат и консоль MoonLoader и показывает доп. данные в меню.',
+  disableUpdateCheck:
+    'Отключает проверку обновлений (update.check): скрипт не запрашивает version.json и не показывает окно обновления. На Arizona PC также отключает команду arzt.reupdate. Пока включён, Update Redirect не сработает.',
+  commandsBeforeAuth:
+    'Разрешает запускать чат-команды до завершения облачной авторизации. Команды, которым всё равно нужна проверка на сервере, могут не сработать.',
+  ignoreServerOffline:
+    'Не даёт offline.json принудительно переводить скрипт в оффлайн-режим. Ручные команды /casamode и /offlinemode продолжат работать.',
+  apiMirrorTech:
+    'Принудительно направляет API-запросы (net.domain и net.ping) на https://api.arztools.tech. Проверка обновлений pc.az-ins.com не меняется. Не включайте вместе с API Mirror (.ru).',
+  apiMirrorRu:
+    'Принудительно направляет API-запросы (net.domain и net.ping) на https://api.arztools.ru. Проверка обновлений pc.az-ins.com не меняется. На Arizona Mobile бета-канал обновлений всё равно использует api.arztools.tech. Не включайте вместе с API Mirror (.tech).',
+  ignoreDisabledCommands:
+    'Отключает клиентскую блокировку команд по списку disabled_commands с сервера. Актуально только для Arizona PC: на Rodina RP и Mobile этот список не проверяется. Сервер всё равно может отклонять команды.',
+  removeAoDelay:
+    'Снимает локальную проверку задержки 180 секунд для /ao (в команде и перед спавном транспорта). Ограничение на сервере остаётся.',
+  ignoreLevelChecks:
+    'Снимает локальные проверки уровня в командах /ao, /spcarall, /mafia, /goh, /gob и /got (набор зависит от региона). Сервер по-прежнему проверяет права доступа.',
+  rakhmetMode:
+    'Сохраняет список администраторов из чата в глобальную переменную AdminRedirector для других ваших скриптов. В чат и консоль ничего лишнего не пишет.',
+  betaChannel:
+    'Включает бета-режим: бета-логотип, подпись (beta), бета-канал обновлений и отладку. На Arizona PC и Rodina также снимает локальную проверку бейджа beta/owner. Внимание: код бета-сборки может отличаться, из-за чего патчи могут не совпасть.',
 };
 
 export type SourceRegion = 'arizonaPc' | 'rodinaPc' | 'arizonaMobile' | 'unknown';
+export type KnownRegion = Exclude<SourceRegion, 'unknown'>;
 
 export function detectSourceRegion(source: string): SourceRegion {
   if (source.includes('arizona_mobile')) return 'arizonaMobile';
@@ -52,7 +94,46 @@ export const DEFAULT_PATCH_OPTIONS: PatchOptions = {
   casamode: true,
   rakhmetMode: false,
   updateRedirect: true,
+  disableUpdateCheck: false,
+  ignoreDisabledCommands: false,
+  ignoreServerOffline: false,
+  commandsBeforeAuth: false,
+  apiMirrorTech: false,
+  apiMirrorRu: false,
+  removeAoDelay: false,
+  ignoreLevelChecks: false,
+  betaChannel: false,
 };
+
+export const PATCH_ORDER: PatchId[] = [
+  // Основные (по популярности)
+  'casamode',
+  'updateRedirect',
+  'developerMode',
+  'debugMode',
+  'disableUpdateCheck',
+  // Дополнительные
+  'commandsBeforeAuth',
+  'ignoreServerOffline',
+  'apiMirrorTech',
+  'apiMirrorRu',
+  'ignoreDisabledCommands',
+  'removeAoDelay',
+  'ignoreLevelChecks',
+  'rakhmetMode',
+  'betaChannel',
+];
+
+export function normalizePatchOptions(saved: Partial<PatchOptions> | null | undefined): PatchOptions {
+  const options: PatchOptions = { ...DEFAULT_PATCH_OPTIONS };
+  if (saved && typeof saved === 'object') {
+    for (const id of Object.keys(DEFAULT_PATCH_OPTIONS) as PatchId[]) {
+      if (typeof saved[id] === 'boolean') options[id] = saved[id] as boolean;
+    }
+  }
+  if (options.apiMirrorTech && options.apiMirrorRu) options.apiMirrorRu = false;
+  return options;
+}
 
 const PATCHER_URL = 'https://allahpower.github.io/arztools-patcher/';
 
@@ -227,6 +308,25 @@ function replaceOnce(text: string, anchor: string, replacement: string): { text:
   const count = text.split(anchor).length - 1;
   if (count !== 1) return { text, ok: false };
   return { text: text.replace(anchor, replacement), ok: true };
+}
+
+function applyReplacements(
+  text: string,
+  replacements: Replacement[],
+  marker: string,
+): { text: string; status: 'applied' | 'skipped' | 'failed'; warnings: string[] } {
+  if (text.includes(marker)) return { text, status: 'skipped', warnings: [] };
+  let next = text;
+  const warnings: string[] = [];
+  for (const item of replacements) {
+    const result = replaceOnce(next, item.anchor, item.replacement);
+    if (!result.ok) {
+      warnings.push(`${item.label}: anchor not found`);
+      return { text, status: 'failed', warnings };
+    }
+    next = result.text;
+  }
+  return { text: next, status: 'applied', warnings };
 }
 
 function applyDebugMode(text: string, region: SourceRegion): { text: string; status: 'applied' | 'skipped' | 'failed' } {
@@ -749,6 +849,384 @@ function applyUpdateRedirect(text: string, region: SourceRegion): { text: string
   return { text: next, status: 'applied', warnings };
 }
 
+const DISABLE_UPDATE_CHECK_REPLACEMENTS: Record<KnownRegion, Replacement[]> = {
+  arizonaPc: [
+    {
+      label: 'update.check',
+      anchor: 'function update.check()\n',
+      replacement: 'function update.check()\n\tdo return end -- PATCH: disableUpdateCheck\n',
+    },
+    {
+      label: 'arzt.reupdate',
+      anchor:
+        '\tsampfuncsRegisterConsoleCommand("arzt.reupdate", function()\n\t\tupdate.win.v = true\n\tend)',
+      replacement:
+        '\tsampfuncsRegisterConsoleCommand("arzt.reupdate", function()\n\t\tupdate.win.v = false -- PATCH: disableUpdateCheck\n\tend)',
+    },
+  ],
+  rodinaPc: [
+    {
+      label: 'update.check',
+      anchor: 'function update.check()\n',
+      replacement: 'function update.check()\n\tdo return end -- PATCH: disableUpdateCheck\n',
+    },
+  ],
+  arizonaMobile: [
+    {
+      label: 'update.check',
+      anchor: 'function update.check(arg_247_0)\n',
+      replacement: 'function update.check(arg_247_0)\n\tdo return end -- PATCH: disableUpdateCheck\n',
+    },
+  ],
+};
+
+const IGNORE_DISABLED_COMMANDS_REPLACEMENTS: Record<KnownRegion, Replacement[]> = {
+  arizonaPc: [
+    {
+      label: 'disabled_commands',
+      anchor:
+        '\t\t\t\telseif table.contain(var_0_25.disabled_commands, arg_1000_0) then\n\t\t\t\t\treturn chatError("Команда временно отключена разработчиками!")\n\t\t\t\tend\n',
+      replacement:
+        '\t\t\t\telseif false then -- PATCH: ignoreDisabledCommands\n\t\t\t\t\treturn chatError("Команда временно отключена разработчиками!")\n\t\t\t\tend\n',
+    },
+  ],
+  rodinaPc: [],
+  arizonaMobile: [],
+};
+
+function applyIgnoreDisabledCommands(
+  text: string,
+  region: KnownRegion,
+): { text: string; status: 'applied' | 'skipped' | 'failed'; warnings: string[] } {
+  if (region !== 'arizonaPc') return { text, status: 'skipped', warnings: [] };
+  return applyReplacements(text, IGNORE_DISABLED_COMMANDS_REPLACEMENTS.arizonaPc, '-- PATCH: ignoreDisabledCommands');
+}
+
+interface OfflineConfig {
+  forcedFlag: string;
+  casamodeAnchor: string;
+  cleanAnchor: string;
+  cleanReplacement: string;
+}
+
+const OFFLINE_CONFIGS: Record<KnownRegion, OfflineConfig> = {
+  arizonaPc: {
+    forcedFlag: 'var_0_25.casa.server_forced = true',
+    casamodeAnchor:
+      '\t\t\tif var_637_0.arizona_pc.status == true then\n\t\t\t\tvar_0_25.casa.server_forced = true\n\t\t\t\tvar_0_25.casa.fail(var_637_0.arizona_pc.info or "Server maintenance", false)\n\t\t\tend\n',
+    cleanAnchor: '\t\t\tvar_0_25.offline.state = var_637_0.arizona_pc.status == true\n',
+    cleanReplacement: '\t\t\tvar_0_25.offline.state = false -- PATCH: ignoreServerOffline\n',
+  },
+  rodinaPc: {
+    forcedFlag: 'var_0_24.casa.server_forced = true',
+    casamodeAnchor:
+      '\t\t\tif var_474_0.rodina_pc.status == true then\n\t\t\t\tvar_0_24.casa.server_forced = true\n\t\t\t\tvar_0_24.casa.fail(var_474_0.rodina_pc.info or "Server maintenance", false)\n\t\t\tend\n',
+    cleanAnchor: '\t\t\tvar_0_24.offline.state = var_474_0.rodina_pc.status == true\n',
+    cleanReplacement: '\t\t\tvar_0_24.offline.state = false -- PATCH: ignoreServerOffline\n',
+  },
+  arizonaMobile: {
+    forcedFlag: 'var_0_77.casa.server_forced = true',
+    casamodeAnchor:
+      '\t\t\tif var_1195_0.arizona_mobile.status == true then\n\t\t\t\tvar_0_77.casa.server_forced = true\n\t\t\t\tvar_0_77.casa.fail(var_1195_0.arizona_mobile.status_info or "Server maintenance", false)\n\t\t\tend\n',
+    cleanAnchor: '\t\t\tvar_0_77.offline.state = var_1195_0.arizona_mobile.status == true\n',
+    cleanReplacement: '\t\t\tvar_0_77.offline.state = false -- PATCH: ignoreServerOffline\n',
+  },
+};
+
+function applyIgnoreServerOffline(
+  text: string,
+  region: KnownRegion,
+): { text: string; status: 'applied' | 'skipped' | 'failed'; warnings: string[] } {
+  const marker = '-- PATCH: ignoreServerOffline';
+  if (text.includes(marker)) return { text, status: 'skipped', warnings: [] };
+  const config = OFFLINE_CONFIGS[region];
+  if (text.includes(config.forcedFlag)) {
+    const result = replaceOnce(text, config.casamodeAnchor, '\t\t\t-- PATCH: ignoreServerOffline\n');
+    if (result.ok) return { text: result.text, status: 'applied', warnings: [] };
+    return { text, status: 'failed', warnings: ['ignoreServerOffline: anchor not found (casamode checkOffline)'] };
+  }
+  const result = replaceOnce(text, config.cleanAnchor, config.cleanReplacement);
+  if (result.ok) return { text: result.text, status: 'applied', warnings: [] };
+  return { text, status: 'failed', warnings: ['ignoreServerOffline: anchor not found (checkOffline)'] };
+}
+
+const COMMANDS_BEFORE_AUTH_REPLACEMENTS: Record<KnownRegion, Replacement[]> = {
+  arizonaPc: [
+    {
+      label: 'auth wrapper',
+      anchor:
+        '\t\t\t\tif net.auth.status ~= net.auth_state.success then\n\t\t\t\t\tif net.auth.win.v then\n\t\t\t\t\t\treturn chatError("Для начала авторизуйтесь в Arizona Tools!")',
+      replacement:
+        '\t\t\t\tif false then -- PATCH: commandsBeforeAuth\n\t\t\t\t\tif net.auth.win.v then\n\t\t\t\t\t\treturn chatError("Для начала авторизуйтесь в Arizona Tools!")',
+    },
+  ],
+  rodinaPc: [
+    {
+      label: 'auth wrapper',
+      anchor: '\t\t\tif net.auth.status ~= net.auth_state.success and not arg_733_2 then\n',
+      replacement: '\t\t\tif false then -- PATCH: commandsBeforeAuth\n',
+    },
+  ],
+  arizonaMobile: [
+    {
+      label: 'auth wrapper',
+      anchor: '\t\t\tif net.auth.status ~= net.auth_state.success and not arg_819_2 then\n',
+      replacement: '\t\t\tif false then -- PATCH: commandsBeforeAuth\n',
+    },
+  ],
+};
+
+interface ApiMirrorConfig {
+  domainPrefix: string;
+  pingPrefix: string;
+  domainOriginal: string;
+  pingOriginal: string;
+}
+
+const API_MIRROR_CONFIGS: Record<KnownRegion, ApiMirrorConfig> = {
+  arizonaPc: {
+    domainPrefix: '\t\tlocal var_273_1 = ',
+    pingPrefix: '\tlocal var_274_0 = ',
+    domainOriginal:
+      '\t\tlocal var_273_1 = var_0_25.region.v == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n',
+    pingOriginal:
+      '\tlocal var_274_0 = arg_274_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\n',
+  },
+  rodinaPc: {
+    domainPrefix: '\t\tlocal var_212_1 = ',
+    pingPrefix: '\tlocal var_213_0 = ',
+    domainOriginal:
+      '\t\tlocal var_212_1 = var_0_24.region.v == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n',
+    pingOriginal:
+      '\tlocal var_213_0 = arg_213_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\n',
+  },
+  arizonaMobile: {
+    domainPrefix: '\t\tlocal var_192_1 = ',
+    pingPrefix: '\tlocal var_226_0 = ',
+    domainOriginal:
+      '\t\tlocal var_192_1 = var_0_77.region[0] == REGION_RUSSIA and "https://api.arztools.ru" or "https://api.arztools.tech"\n',
+    pingOriginal:
+      '\tlocal var_226_0 = arg_226_0 == REGION_RUSSIA and "https://api.arztools.ru/generate_204" or "https://api.arztools.tech/generate_204"\n',
+  },
+};
+
+const API_MIRRORS = {
+  apiMirrorTech: { domain: 'https://api.arztools.tech', ping: 'https://api.arztools.tech/generate_204' },
+  apiMirrorRu: { domain: 'https://api.arztools.ru', ping: 'https://api.arztools.ru/generate_204' },
+} as const;
+
+function applyApiMirror(
+  text: string,
+  region: KnownRegion,
+  id: 'apiMirrorTech' | 'apiMirrorRu',
+): { text: string; status: 'applied' | 'skipped' | 'failed'; warnings: string[] } {
+  const config = API_MIRROR_CONFIGS[region];
+  const selected = API_MIRRORS[id];
+  const otherId = id === 'apiMirrorTech' ? 'apiMirrorRu' : 'apiMirrorTech';
+  const other = API_MIRRORS[otherId];
+  const selectedMarker = `-- PATCH: ${id}`;
+  const otherMarker = `-- PATCH: ${otherId}`;
+  if (text.includes(selectedMarker)) return { text, status: 'skipped', warnings: [] };
+
+  const domainForced = `${config.domainPrefix}"${selected.domain}" ${selectedMarker}\n`;
+  const pingForced = `${config.pingPrefix}"${selected.ping}" ${selectedMarker}\n`;
+
+  if (text.includes(otherMarker)) {
+    const otherDomain = `${config.domainPrefix}"${other.domain}" ${otherMarker}\n`;
+    const otherPing = `${config.pingPrefix}"${other.ping}" ${otherMarker}\n`;
+    const domainResult = replaceOnce(text, otherDomain, domainForced);
+    if (!domainResult.ok) return { text, status: 'failed', warnings: ['API Mirror: anchor not found (net.domain)'] };
+    const pingResult = replaceOnce(domainResult.text, otherPing, pingForced);
+    if (!pingResult.ok) return { text, status: 'failed', warnings: ['API Mirror: anchor not found (net.ping)'] };
+    return { text: pingResult.text, status: 'applied', warnings: [] };
+  }
+
+  const domainResult = replaceOnce(text, config.domainOriginal, domainForced);
+  if (!domainResult.ok) return { text, status: 'failed', warnings: ['API Mirror: anchor not found (net.domain)'] };
+  const pingResult = replaceOnce(domainResult.text, config.pingOriginal, pingForced);
+  if (!pingResult.ok) return { text, status: 'failed', warnings: ['API Mirror: anchor not found (net.ping)'] };
+  return { text: pingResult.text, status: 'applied', warnings: [] };
+}
+
+const REMOVE_AO_DELAY_REPLACEMENTS: Record<KnownRegion, Replacement[]> = {
+  arizonaPc: [
+    {
+      label: 'ao delay #1',
+      anchor: '\t\tif os.time() - var_0_25.ao.time < 180 and var_0_25.ao.sender ~= SELF_NICK then\n',
+      replacement: '\t\tif false then -- PATCH: removeAoDelay\n',
+    },
+    {
+      label: 'ao delay #2',
+      anchor:
+        '\tif var_936_0[1] == "/ao" and os.time() - var_0_25.ao.time < 180 and var_0_25.ao.sender ~= SELF_NICK then\n',
+      replacement: '\tif false then -- PATCH: removeAoDelay\n',
+    },
+  ],
+  rodinaPc: [
+    {
+      label: 'ao delay #1',
+      anchor:
+        '\t\tif os.time() - var_0_24.ao.time < 180 and var_0_24.ao.sender ~= getMyNick(true, false) then\n',
+      replacement: '\t\tif false then -- PATCH: removeAoDelay\n',
+    },
+    {
+      label: 'ao delay #2',
+      anchor:
+        '\tif var_688_0[1] == "/ao" and os.time() - var_0_24.ao.time < 180 and var_0_24.ao.sender ~= getMyNick(true, false) then\n',
+      replacement: '\tif false then -- PATCH: removeAoDelay\n',
+    },
+  ],
+  arizonaMobile: [
+    {
+      label: 'ao delay #1',
+      anchor: '\t\tif os.time() - var_0_77.ao.time < 180 and var_0_77.ao.sender ~= getMyNick() then\n',
+      replacement: '\t\tif false then -- PATCH: removeAoDelay\n',
+    },
+    {
+      label: 'ao delay #2',
+      anchor:
+        '\tif var_325_0[1] == "/ao" and os.time() - var_0_77.ao.time < 180 and var_0_77.ao.sender ~= getMyNick() then\n',
+      replacement: '\tif false then -- PATCH: removeAoDelay\n',
+    },
+  ],
+};
+
+const IGNORE_LEVEL_CHECKS_REPLACEMENTS: Record<KnownRegion, Replacement[]> = {
+  arizonaPc: [
+    {
+      label: 'level check spcarall',
+      anchor:
+        '\t\tif quick.i.lvl < 4 then\n\t\t\treturn chatError("Доступно только с 4 уровня!")\n\t\tend\n\n\t\tif not var_0_25.accept then\n',
+      replacement:
+        '\t\tif false then -- PATCH: ignoreLevelChecks\n\t\t\treturn chatError("Доступно только с 4 уровня!")\n\t\tend\n\n\t\tif not var_0_25.accept then\n',
+    },
+    {
+      label: 'level check ambiz',
+      anchor:
+        'function var_0_131.cmd()\n\tif quick.i.lvl < 4 then\n\t\treturn chatError("Доступно только с 4 уровня!")\n\tend\n',
+      replacement:
+        'function var_0_131.cmd()\n\tif false then -- PATCH: ignoreLevelChecks\n\t\treturn chatError("Доступно только с 4 уровня!")\n\tend\n',
+    },
+    {
+      label: 'level check goh',
+      anchor:
+        '\telseif var_1059_0 == 1 and quick.i.lvl < 5 then\n\t\treturn chatError("Искать дома с маппингом можно только с 5 уровня")\n\tend\n',
+      replacement:
+        '\telseif false then -- PATCH: ignoreLevelChecks\n\t\treturn chatError("Искать дома с маппингом можно только с 5 уровня")\n\tend\n',
+    },
+    {
+      label: 'level check gob',
+      anchor:
+        '\telseif var_1060_0 == 1 and quick.i.lvl < 5 then\n\t\treturn chatError("Искать бизнесы с маппингом можно только с 5 уровня")\n\tend\n',
+      replacement:
+        '\telseif false then -- PATCH: ignoreLevelChecks\n\t\treturn chatError("Искать бизнесы с маппингом можно только с 5 уровня")\n\tend\n',
+    },
+    {
+      label: 'level check got',
+      anchor:
+        '\telseif var_1061_0 == 1 and quick.i.lvl < 5 then\n\t\treturn chatError("Искать трейлеры с маппингом можно только с 5 уровня")\n\tend\n',
+      replacement:
+        '\telseif false then -- PATCH: ignoreLevelChecks\n\t\treturn chatError("Искать трейлеры с маппингом можно только с 5 уровня")\n\tend\n',
+    },
+  ],
+  rodinaPc: [
+    {
+      label: 'level check spcarall',
+      anchor:
+        '\t\tif SPCARALL_PROC ~= nil and not SPCARALL_PROC.dead then\n\t\t\tchatInfo("Спавн транспорта отменён!")\n\t\t\tSPCARALL_PROC:terminate()\n\n\t\t\treturn nil\n\t\tend\n\n\t\tif quick.i.lvl < 4 then\n\t\t\treturn chatError("Доступно только с 4 уровня!")\n\t\tend\n',
+      replacement:
+        '\t\tif SPCARALL_PROC ~= nil and not SPCARALL_PROC.dead then\n\t\t\tchatInfo("Спавн транспорта отменён!")\n\t\t\tSPCARALL_PROC:terminate()\n\n\t\t\treturn nil\n\t\tend\n\t\t-- PATCH: ignoreLevelChecks\n',
+    },
+    {
+      label: 'level check ambiz',
+      anchor:
+        'function ambiz.cmd()\n\tif quick.i.lvl < 4 then\n\t\treturn chatError("Доступно только с 4 уровня!")\n\tend\n',
+      replacement: 'function ambiz.cmd()\n\t-- PATCH: ignoreLevelChecks\n',
+    },
+    {
+      label: 'level check goh',
+      anchor:
+        '\t\tif quick.i.lvl < 3 then\n\t\t\treturn chatError("Команда доступна с 3-го уровня!")\n\t\tend\n\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_767_0) or 1\n',
+      replacement:
+        '\t\t-- PATCH: ignoreLevelChecks\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_767_0) or 1\n',
+    },
+    {
+      label: 'level check gob',
+      anchor:
+        '\t\tif quick.i.lvl < 3 then\n\t\t\treturn chatError("Команда доступна с 3-го уровня!")\n\t\tend\n\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_768_0) or 1\n',
+      replacement:
+        '\t\t-- PATCH: ignoreLevelChecks\n\t\tcheck_hb.state = true\n\t\tcheck_hb.id = tonumber(arg_768_0) or 1\n',
+    },
+  ],
+  arizonaMobile: [
+    {
+      label: 'level check spcarall',
+      anchor:
+        '\t\tif SPCARALL_PROC ~= nil and not SPCARALL_PROC.dead then\n\t\t\tchatInfo("Спавн транспорта отменён!")\n\t\t\tSPCARALL_PROC:terminate()\n\n\t\t\treturn nil\n\t\tend\n\n\t\tif quick.i.lvl < 4 then\n\t\t\treturn chatError("Доступно только с 4 уровня!")\n\t\tend\n',
+      replacement:
+        '\t\tif SPCARALL_PROC ~= nil and not SPCARALL_PROC.dead then\n\t\t\tchatInfo("Спавн транспорта отменён!")\n\t\t\tSPCARALL_PROC:terminate()\n\n\t\t\treturn nil\n\t\tend\n\t\t-- PATCH: ignoreLevelChecks\n',
+    },
+    {
+      label: 'level check ambiz',
+      anchor:
+        'function var_0_96.cmd()\n\tif quick.i.lvl < 4 then\n\t\treturn chatError("Доступно только с 4 уровня!")\n\tend\n',
+      replacement: 'function var_0_96.cmd()\n\t-- PATCH: ignoreLevelChecks\n',
+    },
+    {
+      label: 'level check goh',
+      anchor:
+        '\telseif var_1231_0 == 1 and quick.i.lvl < 5 then\n\t\treturn chatError("Искать дома с маппингом можно только с 5 уровня")\n\tend\n',
+      replacement: '\t-- PATCH: ignoreLevelChecks\n\tend\n',
+    },
+    {
+      label: 'level check gob',
+      anchor:
+        '\telseif var_1232_0 == 1 and quick.i.lvl < 5 then\n\t\treturn chatError("Искать бизнесы с маппингом можно только с 5 уровня")\n\tend\n',
+      replacement: '\t-- PATCH: ignoreLevelChecks\n\tend\n',
+    },
+    {
+      label: 'level check got',
+      anchor:
+        '\telseif var_1233_0 == 1 and quick.i.lvl < 5 then\n\t\treturn chatError("Искать трейлеры с маппингом можно только с 5 уровня")\n\tend\n',
+      replacement: '\t-- PATCH: ignoreLevelChecks\n\tend\n',
+    },
+  ],
+};
+
+const BETA_CHANNEL_REPLACEMENTS: Record<KnownRegion, Replacement[]> = {
+  arizonaPc: [
+    {
+      label: 'IS_BETA flag',
+      anchor: '\nIS_BETA = false\n\nscript_name(',
+      replacement: '\nIS_BETA = true -- PATCH: betaChannel\n\nscript_name(',
+    },
+    {
+      label: 'beta auth gate',
+      anchor: '\t\t\t\t\telseif IS_BETA then\n',
+      replacement: '\t\t\t\t\telseif false then -- PATCH: betaChannel\n',
+    },
+  ],
+  rodinaPc: [
+    {
+      label: 'BETA flag',
+      anchor: '\nBETA = false\n\nscript_name(',
+      replacement: '\nBETA = true -- PATCH: betaChannel\n\nscript_name(',
+    },
+    {
+      label: 'beta auth gate',
+      anchor: '\telseif BETA then\n',
+      replacement: '\telseif false then -- PATCH: betaChannel\n',
+    },
+  ],
+  arizonaMobile: [
+    {
+      label: 'BETA flag',
+      anchor: '\nBETA = false\n\nscript_name(',
+      replacement: '\nBETA = true -- PATCH: betaChannel\n\nscript_name(',
+    },
+  ],
+};
+
 export function applyPatches(source: string, options: PatchOptions): PatchResult {
   let text = source.replace(/\r\n/g, '\n');
   const region = detectSourceRegion(text);
@@ -792,6 +1270,49 @@ export function applyPatches(source: string, options: PatchOptions): PatchResult
     const result = applyUpdateRedirect(text, region);
     text = result.text;
     record('updateRedirect', result.status, result.warnings);
+  }
+  if (options.disableUpdateCheck) {
+    const result = applyReplacements(text, DISABLE_UPDATE_CHECK_REPLACEMENTS[region], '-- PATCH: disableUpdateCheck');
+    text = result.text;
+    record('disableUpdateCheck', result.status, result.warnings);
+  }
+  if (options.commandsBeforeAuth) {
+    const result = applyReplacements(text, COMMANDS_BEFORE_AUTH_REPLACEMENTS[region], '-- PATCH: commandsBeforeAuth');
+    text = result.text;
+    record('commandsBeforeAuth', result.status, result.warnings);
+  }
+  if (options.ignoreDisabledCommands) {
+    const result = applyIgnoreDisabledCommands(text, region);
+    text = result.text;
+    record('ignoreDisabledCommands', result.status, result.warnings);
+  }
+  if (options.ignoreServerOffline) {
+    const result = applyIgnoreServerOffline(text, region);
+    text = result.text;
+    record('ignoreServerOffline', result.status, result.warnings);
+  }
+  if (options.apiMirrorTech && options.apiMirrorRu) {
+    warnings.push('API Mirror: выберите только одно зеркало (.tech или .ru)');
+  } else if (options.apiMirrorTech || options.apiMirrorRu) {
+    const id = options.apiMirrorTech ? 'apiMirrorTech' : 'apiMirrorRu';
+    const result = applyApiMirror(text, region, id);
+    text = result.text;
+    record(id, result.status, result.warnings);
+  }
+  if (options.removeAoDelay) {
+    const result = applyReplacements(text, REMOVE_AO_DELAY_REPLACEMENTS[region], '-- PATCH: removeAoDelay');
+    text = result.text;
+    record('removeAoDelay', result.status, result.warnings);
+  }
+  if (options.ignoreLevelChecks) {
+    const result = applyReplacements(text, IGNORE_LEVEL_CHECKS_REPLACEMENTS[region], '-- PATCH: ignoreLevelChecks');
+    text = result.text;
+    record('ignoreLevelChecks', result.status, result.warnings);
+  }
+  if (options.betaChannel) {
+    const result = applyReplacements(text, BETA_CHANNEL_REPLACEMENTS[region], '-- PATCH: betaChannel');
+    text = result.text;
+    record('betaChannel', result.status, result.warnings);
   }
 
   return { source: text, applied, skipped, warnings };

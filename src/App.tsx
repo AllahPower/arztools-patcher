@@ -13,8 +13,8 @@ import { decodeLuaSource } from './core/fileDecode';
 import { formatBytes } from './core/format';
 import {
   applyPatches,
-  DEFAULT_PATCH_OPTIONS,
   detectSourceRegion,
+  normalizePatchOptions,
   parseScriptVersion,
   type PatchOptions,
   type PatchResult,
@@ -48,15 +48,7 @@ function loadInitialRegion(downloadRegion: RegionId | null): RegionId {
 }
 
 function loadInitialPatchOptions(): PatchOptions {
-  const saved = readJsonStorage<Partial<PatchOptions>>(PATCH_KEY);
-  if (!saved || typeof saved !== 'object') return DEFAULT_PATCH_OPTIONS;
-  return {
-    debugMode: typeof saved.debugMode === 'boolean' ? saved.debugMode : DEFAULT_PATCH_OPTIONS.debugMode,
-    developerMode: typeof saved.developerMode === 'boolean' ? saved.developerMode : DEFAULT_PATCH_OPTIONS.developerMode,
-    casamode: typeof saved.casamode === 'boolean' ? saved.casamode : DEFAULT_PATCH_OPTIONS.casamode,
-    rakhmetMode: typeof saved.rakhmetMode === 'boolean' ? saved.rakhmetMode : DEFAULT_PATCH_OPTIONS.rakhmetMode,
-    updateRedirect: typeof saved.updateRedirect === 'boolean' ? saved.updateRedirect : DEFAULT_PATCH_OPTIONS.updateRedirect,
-  };
+  return normalizePatchOptions(readJsonStorage<Partial<PatchOptions>>(PATCH_KEY));
 }
 
 function loadInitialDecompileOptions(): DecompileOptions {
