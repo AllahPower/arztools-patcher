@@ -43,6 +43,35 @@ const OUTLINE_KIND_LABEL: Record<OutlineKind, string> = {
 
 const OUTLINE_RENDER_LIMIT = 300;
 
+const RU_PHRASES: Record<string, string> = {
+  // @codemirror/search
+  Find: 'Найти',
+  Replace: 'Заменить',
+  next: 'далее',
+  previous: 'назад',
+  all: 'все',
+  'match case': 'регистр',
+  regexp: 'рег. выр.',
+  'by word': 'целое слово',
+  replace: 'заменить',
+  'replace all': 'заменить все',
+  close: 'закрыть',
+  'Go to line': 'Перейти к строке',
+  go: 'перейти',
+  'current match': 'текущее совпадение',
+  'on line': 'на строке',
+  'replaced match on line $': 'заменено совпадение на строке $',
+  'replaced $ matches': 'заменено совпадений: $',
+  // @codemirror/language
+  'folded code': 'свёрнутый код',
+  unfold: 'развернуть',
+  to: 'до',
+  // @codemirror/autocomplete
+  Completions: 'Подсказки',
+  // @codemirror/view
+  'Control character': 'Управляющий символ',
+};
+
 function buildEditorTheme(isDark: boolean) {
   return EditorView.theme(
     {
@@ -112,6 +141,57 @@ function buildEditorTheme(isDark: boolean) {
         backgroundColor: 'var(--surface)',
         color: 'var(--ink)',
         borderColor: 'var(--hairline)',
+      },
+      '.cm-panel.cm-search, .cm-panel.cm-gotoLine': {
+        padding: '8px 12px',
+        fontFamily: 'var(--sans)',
+        fontSize: '12px',
+      },
+      '.cm-panel.cm-search input[type=checkbox]': {
+        accentColor: 'var(--accent)',
+        marginRight: '4px',
+        verticalAlign: 'middle',
+      },
+      '.cm-panel.cm-search label, .cm-panel.cm-gotoLine label': {
+        fontSize: '12px',
+        color: 'var(--ink-secondary)',
+        marginRight: '8px',
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '6px',
+      },
+      '.cm-panel.cm-search .cm-textfield, .cm-panel.cm-gotoLine .cm-textfield': {
+        backgroundColor: 'var(--surface-raised)',
+        color: 'var(--ink)',
+        border: '1px solid var(--hairline-strong)',
+        borderRadius: '6px',
+        padding: '4px 8px',
+        fontSize: '12px',
+      },
+      '.cm-panel.cm-search .cm-textfield:focus, .cm-panel.cm-gotoLine .cm-textfield:focus': {
+        outline: 'none',
+        borderColor: 'var(--accent)',
+      },
+      '.cm-panel.cm-search .cm-button, .cm-panel.cm-gotoLine .cm-button': {
+        backgroundImage: 'none',
+        backgroundColor: 'var(--surface-raised)',
+        color: 'var(--ink)',
+        border: '1px solid var(--hairline-strong)',
+        borderRadius: '6px',
+        padding: '4px 8px',
+        fontSize: '12px',
+        cursor: 'pointer',
+      },
+      '.cm-panel.cm-search .cm-button:hover, .cm-panel.cm-gotoLine .cm-button:hover': {
+        backgroundColor: 'var(--surface-hover)',
+      },
+      '.cm-panel.cm-search button[name=close]': {
+        color: 'var(--ink-muted)',
+        fontSize: '18px',
+        lineHeight: '1',
+      },
+      '.cm-panel.cm-search button[name=close]:hover': {
+        color: 'var(--ink)',
       },
       '.cm-panels input, .cm-panels button': {
         fontFamily: 'var(--sans)',
@@ -216,6 +296,7 @@ export function SourceView({ source, version, loadId, editorRef, onCopy, onEdit,
         doc: source,
         extensions: [
           basicSetup,
+          EditorState.phrases.of(RU_PHRASES),
           StreamLanguage.define(lua),
           syntaxHighlighting(luaHighlight),
           autocompletion({ override: [luaCompletionSource], activateOnTyping: true, maxRenderedOptions: 14 }),
