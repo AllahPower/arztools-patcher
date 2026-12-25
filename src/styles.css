@@ -1063,21 +1063,97 @@ details[open] > summary .disclosure__chevron {
 }
 
 .info-tip__button:hover,
-.info-tip__button[aria-expanded='true'] {
+.info-tip__button--active {
   background: var(--surface-raised);
   color: var(--ink);
 }
 
-.toggle__note {
-  margin: 0 0 4px 44px;
-  padding: 8px 12px;
-  border-left: 2px solid var(--accent-border);
-  border-radius: 0 var(--radius-chip) var(--radius-chip) 0;
+.info-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.info-popup {
+  position: fixed;
+  z-index: 61;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24), var(--highlight-top);
+  animation: popup-in 160ms var(--ease);
+}
+
+html[data-theme='light'] .info-popup {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.info-popup--modal {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+}
+
+.info-popup__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.info-popup__title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.info-popup__close {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+.info-popup__close:hover {
   background: var(--surface-raised);
+  color: var(--ink);
+}
+
+.info-popup__body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--ink-secondary);
-  font-size: 12px;
-  line-height: 1.5;
   overflow-wrap: break-word;
+}
+
+@keyframes popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .patch-result {
@@ -1466,10 +1542,6 @@ details[open] > summary .disclosure__chevron {
 
   .keycap {
     display: none;
-  }
-
-  .toggle__note {
-    margin-left: 4px;
   }
 
   .site-footer {
