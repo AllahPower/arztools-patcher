@@ -187,7 +187,7 @@ export async function fetchOfflineStatus(): Promise<OfflineStatus> {
     attempts.push(probe.attempt);
     if (probe.status) return { ...probe.status, attempts };
   }
-  throw new Error(`offline.json: ${attempts.map((item) => `${item.url} — ${item.error ?? 'failed'}`).join('; ')}`);
+  throw new Error(`offline.json: ${attempts.map((item) => `${item.url}: ${item.error ?? 'failed'}`).join('; ')}`);
 }
 
 export async function downloadBinary(scriptUrl: string): Promise<BinaryDownload> {

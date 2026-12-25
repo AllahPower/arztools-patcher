@@ -229,7 +229,7 @@ export function SourceView({ source, version, editorRef, onCopy, onEdit, disable
             <div className="source-empty__card">
               <div className="source-empty__title">Работает локально через WebAssembly</div>
               <p className="source-empty__desc">
-                Скрипт декомпилируется, патчится и собирается прямо на вашем устройстве — ни один файл не отправляется на сервер.
+                Скрипт декомпилируется, патчится и собирается прямо на вашем устройстве. Ни один файл не отправляется на сервер.
               </p>
               <ol className="source-empty__steps">
                 <li>

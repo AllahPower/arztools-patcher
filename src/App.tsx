@@ -279,7 +279,7 @@ export default function App() {
     setStage('patched');
     setError(null);
     if (patched.applied.length > 0) {
-      setMessage('Патчи применены — нажмите «Скомпилировать» для .luac');
+      setMessage('Патчи применены. Нажмите «Скомпилировать» для .luac');
     } else if (patched.skipped.length > 0) {
       setMessage('Выбранные патчи уже есть в исходнике');
     } else {
@@ -322,7 +322,7 @@ export default function App() {
     setCompiled(null);
     setCompiledHeader(null);
     setStage('idle');
-    setMessage('Исходник изменён — скомпилируйте заново');
+    setMessage('Исходник изменён. Скомпилируйте заново');
   }, [compiled, stage]);
 
   const handleReset = useCallback(() => {

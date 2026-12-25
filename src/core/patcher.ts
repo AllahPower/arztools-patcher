@@ -752,7 +752,7 @@ export function applyPatches(source: string, options: PatchOptions): PatchResult
   let text = source.replace(/\r\n/g, '\n');
   const region = detectSourceRegion(text);
   if (region === 'unknown') {
-    return { source: text, applied: [], skipped: [], warnings: ['Регион исходника не определён — патчи не применены'] };
+    return { source: text, applied: [], skipped: [], warnings: ['Регион исходника не определён: патчи не применены'] };
   }
   const applied: PatchId[] = [];
   const skipped: PatchId[] = [];

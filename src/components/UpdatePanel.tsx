@@ -35,7 +35,7 @@ function describeOffline(
     if (!status) return `Нет данных для ${region.label}`;
     if (!status.status) return 'Сервер работает штатно';
     const info = status.info;
-    return info && info !== '-' ? info : `${region.label} недоступен — включите Offline Mode`;
+    return info && info !== '-' ? info : `${region.label} недоступен. Включите Offline Mode`;
   }
   if (loading) return 'Проверка статуса сервера…';
   if (error) return 'Не удалось проверить статус сервера';
@@ -103,7 +103,7 @@ export function UpdatePanel({
         <div className="kv__row">
           <span>Версия</span>
           <strong className="mono tabular">
-            {versionInfo ? `${versionInfo.version} (сборка ${versionInfo.latest})` : versionLoading ? 'Загрузка…' : '—'}
+            {versionInfo ? `${versionInfo.version} (сборка ${versionInfo.latest})` : versionLoading ? 'Загрузка…' : '-'}
           </strong>
         </div>
         <div className="kv__row">

@@ -55,9 +55,9 @@ export function PatchPanel({
   const bytecodeWarning = mobileBytecodeUnsupported
     ? 'Для Arizona Mobile скачивайте .lua: luajit-wasm собирает FR2=0, а arm64 MonetLoader ожидает FR2=1.'
     : compiledHeader?.bitop
-      ? 'Байткод содержит флаг BITOP — LuaJIT 2.1.0-beta3 может не загрузить файл.'
+      ? 'Байткод содержит флаг BITOP. LuaJIT 2.1.0-beta3 может не загрузить файл.'
       : compiledHeader?.fr2
-        ? 'Байткод содержит флаг FR2 — LuaJIT 2.1.0-beta3 может не загрузить файл.'
+        ? 'Байткод содержит флаг FR2. LuaJIT 2.1.0-beta3 может не загрузить файл.'
         : null;
 
   return (

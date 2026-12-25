@@ -9,7 +9,7 @@ export function formatCount(value: number): string {
 }
 
 export function formatDateTime(value: string | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString('ru-RU', {
@@ -23,7 +23,7 @@ export function formatDateTime(value: string | null | undefined): string {
 }
 
 export function formatMs(value: number | undefined): string {
-  if (value === undefined) return '—';
+  if (value === undefined) return '-';
   return `${Math.round(value)} ms`;
 }
 
