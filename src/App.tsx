@@ -107,6 +107,7 @@ export default function App() {
   const [baseSource, setBaseSource] = useState('');
   const [source, setSource] = useState('');
   const [sourceVersion, setSourceVersion] = useState(0);
+  const [loadId, setLoadId] = useState(0);
   const [patchResult, setPatchResult] = useState<PatchResult | null>(null);
   const [compiled, setCompiled] = useState<Uint8Array | null>(null);
   const [compiledHeader, setCompiledHeader] = useState<BytecodeHeader | null>(null);
@@ -173,6 +174,7 @@ export default function App() {
       setPatchResult(null);
       setBaseSource('');
       setSource('');
+      setLoadId((value) => value + 1);
       setSourceVersion((value) => value + 1);
       setSourceEncoding(null);
       setTimings({});
@@ -414,6 +416,7 @@ export default function App() {
           <SourceView
             source={source}
             version={sourceVersion}
+            loadId={loadId}
             editorRef={editorRef}
             onCopy={handleCopy}
             onEdit={handleSourceEdit}
