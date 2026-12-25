@@ -744,6 +744,11 @@ button {
   color: var(--ink-secondary);
 }
 
+.disclosure__count {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
 .disclosure__chevron {
   width: 14px;
   height: 14px;

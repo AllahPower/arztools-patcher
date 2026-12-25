@@ -3,16 +3,19 @@ import { formatBytes } from '../core/format';
 import {
   PATCH_DESCRIPTIONS,
   PATCH_LABELS,
+  PATCH_ORDER,
   type PatchId,
   type PatchOptions,
   type PatchResult,
   type SourceRegion,
 } from '../core/patcher';
 import { REGIONS, type RegionId } from '../core/updates';
-import { IconAlert, IconDownload } from './Icons';
+import { IconAlert, IconChevronDown, IconDownload } from './Icons';
 import { Toggle } from './Toggle';
 
-const PATCH_ORDER: PatchId[] = ['rakhmetMode', 'casamode', 'updateRedirect', 'debugMode', 'developerMode'];
+const PRIMARY_PATCH_COUNT = 5;
+const PRIMARY_PATCHES = PATCH_ORDER.slice(0, PRIMARY_PATCH_COUNT);
+const EXTRA_PATCHES = PATCH_ORDER.slice(PRIMARY_PATCH_COUNT);
 
 interface PatchPanelProps {
   options: PatchOptions;
@@ -52,6 +55,9 @@ export function PatchPanel({
   const effectiveRegion = detectedRegion !== 'unknown' ? detectedRegion : regionId;
   const regionMismatch = detectedRegion !== 'unknown' && detectedRegion !== regionId;
   const mobileBytecodeUnsupported = effectiveRegion === 'arizonaMobile';
+  const updateConflict = options.disableUpdateCheck && options.updateRedirect;
+  const enabledExtrasCount = EXTRA_PATCHES.filter((id) => options[id]).length;
+
   const bytecodeWarning = mobileBytecodeUnsupported
     ? 'Для Arizona Mobile скачивайте .lua: luajit-wasm собирает FR2=0, а arm64 MonetLoader ожидает FR2=1.'
     : compiledHeader?.bitop
@@ -59,6 +65,30 @@ export function PatchPanel({
       : compiledHeader?.fr2
         ? 'Байткод содержит флаг FR2. LuaJIT 2.1.0-beta3 может не загрузить файл.'
         : null;
+
+  const handleToggle = (id: PatchId, checked: boolean) => {
+    const next = { ...options, [id]: checked };
+    if (checked && id === 'apiMirrorTech') next.apiMirrorRu = false;
+    if (checked && id === 'apiMirrorRu') next.apiMirrorTech = false;
+    onChange(next);
+  };
+
+  const getHint = (id: PatchId): string | undefined => {
+    if (id === 'ignoreDisabledCommands' && effectiveRegion !== 'arizonaPc') {
+      return 'Только для Arizona PC';
+    }
+    if (id === 'betaChannel') {
+      return 'Может ломать якоря патчей';
+    }
+    return undefined;
+  };
+
+  const notApplicableSkipped = patchResult
+    ? patchResult.skipped.filter((id) => id === 'ignoreDisabledCommands' && effectiveRegion !== 'arizonaPc')
+    : [];
+  const alreadyPresentSkipped = patchResult
+    ? patchResult.skipped.filter((id) => !(id === 'ignoreDisabledCommands' && effectiveRegion !== 'arizonaPc'))
+    : [];
 
   return (
     <section className="panel" aria-labelledby="panel-patch-title">
@@ -79,17 +109,52 @@ export function PatchPanel({
       )}
 
       <div className="toggle-list">
-        {PATCH_ORDER.map((id) => (
+        {PRIMARY_PATCHES.map((id) => (
           <Toggle
             key={id}
             label={PATCH_LABELS[id]}
+            hint={getHint(id)}
             info={PATCH_DESCRIPTIONS[id]}
             checked={options[id]}
-            onChange={(checked) => onChange({ ...options, [id]: checked })}
+            onChange={(checked) => handleToggle(id, checked)}
             disabled={busy}
           />
         ))}
       </div>
+
+      <details className="disclosure" open={enabledExtrasCount > 0 ? true : undefined}>
+        <summary className="disclosure__summary">
+          <span>
+            Дополнительные патчи
+            <span className="disclosure__count mono tabular">
+              {enabledExtrasCount > 0 ? ` · ${enabledExtrasCount} из ${EXTRA_PATCHES.length}` : ` · ${EXTRA_PATCHES.length}`}
+            </span>
+          </span>
+          <IconChevronDown className="disclosure__chevron" />
+        </summary>
+        <div className="disclosure__body toggle-list">
+          {EXTRA_PATCHES.map((id) => (
+            <Toggle
+              key={id}
+              label={PATCH_LABELS[id]}
+              hint={getHint(id)}
+              info={PATCH_DESCRIPTIONS[id]}
+              checked={options[id]}
+              onChange={(checked) => handleToggle(id, checked)}
+              disabled={busy}
+            />
+          ))}
+        </div>
+      </details>
+
+      {updateConflict && (
+        <div className="patch-note patch-note--warn" role="status">
+          <IconAlert className="patch-note__icon" />
+          <span>
+            Включён Disable Update Check: окно обновления не появится, поэтому Update Redirect не сработает.
+          </span>
+        </div>
+      )}
 
       <div className="button-row">
         <button type="button" className="btn" onClick={onApply} disabled={!hasSource || busy}>
@@ -107,9 +172,14 @@ export function PatchPanel({
               <span className="ok">Применено:</span> {patchResult.applied.map((id) => PATCH_LABELS[id]).join(', ')}
             </div>
           )}
-          {patchResult.skipped.length > 0 && (
+          {alreadyPresentSkipped.length > 0 && (
             <div className="patch-result__line">
-              <span className="muted">Уже есть:</span> {patchResult.skipped.map((id) => PATCH_LABELS[id]).join(', ')}
+              <span className="muted">Уже есть:</span> {alreadyPresentSkipped.map((id) => PATCH_LABELS[id]).join(', ')}
+            </div>
+          )}
+          {notApplicableSkipped.length > 0 && (
+            <div className="patch-result__line">
+              <span className="muted">Не требуется:</span> {notApplicableSkipped.map((id) => PATCH_LABELS[id]).join(', ')}
             </div>
           )}
           {patchResult.warnings.map((warning, index) => (
