@@ -21,19 +21,21 @@ export function OptionsPanel({ options, onChange, onDecompile, hasBytecode, busy
       <div className="disclosure-panel__body">
         <Toggle
           label="Игнорировать debug-инфо"
+          hint="Помогает, если декомпиляция падает на повреждённой отладочной информации"
           checked={options.ignoreDebugInfo}
           onChange={(ignoreDebugInfo) => onChange({ ...options, ignoreDebugInfo })}
           disabled={busy}
         />
         <Toggle
           label="Минимизировать различия"
+          hint="Сохраняет структуру исходника ближе к оригинальному байткоду"
           checked={options.minimizeDiffs}
           onChange={(minimizeDiffs) => onChange({ ...options, minimizeDiffs })}
           disabled={busy}
         />
         <Toggle
           label="Свободный ASCII"
-          hint="Нужно для корректных CP1251-строк"
+          hint="Сохраняет кириллицу в строках CP1251 без экранирования"
           checked={options.unrestrictedAscii}
           onChange={(unrestrictedAscii) => onChange({ ...options, unrestrictedAscii })}
           disabled={busy}
