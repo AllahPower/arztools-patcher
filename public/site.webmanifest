@@ -1,0 +1,19 @@
+{
+  "name": "arztools-patcher",
+  "short_name": "arztools-patcher",
+  "description": "Локальная декомпиляция, патчинг и сборка arztools для Arizona RP, Rodina RP и Arizona Mobile прямо в браузере.",
+  "lang": "ru",
+  "start_url": "/arztools-patcher/",
+  "scope": "/arztools-patcher/",
+  "display": "standalone",
+  "background_color": "#141415",
+  "theme_color": "#141415",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

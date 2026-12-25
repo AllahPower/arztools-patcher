@@ -4,13 +4,116 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#6e6e68" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#18181b" media="(prefers-color-scheme: dark)" />
-    <meta name="description" content="arztools-patcher — декомпиляция, патчи и сборка arztools для Arizona RP, Rodina RP и Arizona Mobile прямо в браузере." />
+    <meta name="theme-color" content="#f5f5f4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141415" media="(prefers-color-scheme: dark)" />
+    <meta
+      name="description"
+      content="arztools-patcher — локальная декомпиляция, патчи и сборка LuaJIT-скрипта arztools для Arizona RP, Rodina RP и Arizona Mobile прямо в браузере без отправки файлов."
+    />
+    <meta
+      name="keywords"
+      content="arztools, arztools-patcher, Arizona RP, Rodina RP, Arizona Mobile, MoonLoader, MonetLoader, LuaJIT, luac, Offline Mode, casamode"
+    />
+    <meta name="author" content="AllahPower" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://allahpower.github.io/arztools-patcher/" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="manifest" href="./site.webmanifest" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:site_name" content="arztools-patcher" />
+    <meta property="og:title" content="arztools-patcher — патчер arztools для Arizona RP, Rodina RP и Mobile" />
+    <meta
+      property="og:description"
+      content="Декомпиляция, патчи (Offline Mode, Update Redirect, Debug, Developer, Admin Redirector) и компиляция arztools прямо в браузере."
+    />
+    <meta property="og:url" content="https://allahpower.github.io/arztools-patcher/" />
+    <meta property="og:image" content="https://allahpower.github.io/arztools-patcher/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="arztools-patcher — локальный патчер arztools в браузере" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="arztools-patcher — патчер arztools" />
+    <meta
+      name="twitter:description"
+      content="Локальная декомпиляция, патчинг и сборка arztools для Arizona RP, Rodina RP и Arizona Mobile."
+    />
+    <meta name="twitter:image" content="https://allahpower.github.io/arztools-patcher/og-image.png" />
+
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('arztools-patcher:theme');
+          var theme = saved === 'light' || saved === 'dark' ? saved : null;
+          if (theme) {
+            document.documentElement.dataset.theme = theme;
+          } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+            document.documentElement.dataset.theme = 'light';
+          } else {
+            document.documentElement.dataset.theme = 'dark';
+          }
+        } catch (e) {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://allahpower.github.io/arztools-patcher/#website",
+            "url": "https://allahpower.github.io/arztools-patcher/",
+            "name": "arztools-patcher",
+            "inLanguage": "ru"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://allahpower.github.io/arztools-patcher/#app",
+            "isPartOf": { "@id": "https://allahpower.github.io/arztools-patcher/#website" },
+            "name": "arztools-patcher",
+            "url": "https://allahpower.github.io/arztools-patcher/",
+            "description": "Локальная декомпиляция, патчи и сборка LuaJIT-скрипта arztools для Arizona RP, Rodina RP и Arizona Mobile прямо в браузере.",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "All",
+            "browserRequirements": "Requires JavaScript and WebAssembly",
+            "inLanguage": "ru",
+            "license": "https://opensource.org/licenses/MIT",
+            "codeRepository": "https://github.com/AllahPower/arztools-patcher",
+            "author": {
+              "@type": "Person",
+              "name": "AllahPower",
+              "url": "https://github.com/AllahPower"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          }
+        ]
+      }
+    </script>
+
     <title>arztools-patcher — патчер arztools для Arizona RP, Rodina RP и Mobile</title>
   </head>
   <body>
+    <noscript>
+      <main style="max-width:640px;margin:48px auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.5">
+        <h1>arztools-patcher</h1>
+        <p>
+          Веб-инструмент для локальной декомпиляции, патчинга и сборки LuaJIT-скрипта arztools
+          (Arizona RP, Rodina RP, Arizona Mobile) прямо в браузере.
+        </p>
+        <p>Для работы патчера включите JavaScript и WebAssembly.</p>
+        <p><a href="https://github.com/AllahPower/arztools-patcher">Исходный код на GitHub</a></p>
+      </main>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
