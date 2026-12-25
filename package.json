@@ -1,0 +1,43 @@
+{
+  "name": "arztools-patcher",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Browser patcher for the arztools LuaJIT script (Arizona RP, Rodina RP, Arizona Mobile).",
+  "license": "MIT",
+  "homepage": "https://allahpower.github.io/arztools-patcher/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AllahPower/arztools-patcher.git"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/legacy-modes": "^6.5.5",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.0",
+    "@lezer/highlight": "^1.2.5",
+    "codemirror": "^6.0.2",
+    "luajit-wasm": "^0.1.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "^5.7.0",
+    "vite": "^7.0.0",
+    "vitest": "^5.1.2"
+  }
+}
