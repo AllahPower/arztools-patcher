@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { plural } from '../src/core/format';
+import { formatCount, plural } from '../src/core/format';
 
 describe('plural', () => {
   it('picks the Russian form for a count', () => {
@@ -10,5 +10,12 @@ describe('plural', () => {
     expect(plural(21, 'строка', 'строки', 'строк')).toBe('строка');
     expect(plural(66807, 'строка', 'строки', 'строк')).toBe('строк');
     expect(plural(0, 'символ', 'символа', 'символов')).toBe('символов');
+  });
+});
+
+describe('formatCount', () => {
+  it('formats counts with ru-RU grouping', () => {
+    expect(formatCount(66807).replace(/\s/g, ' ')).toBe('66 807');
+    expect(formatCount(42)).toBe('42');
   });
 });
