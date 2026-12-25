@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://allahpower.github.io/arztools-patcher/sitemap.xml
