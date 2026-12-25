@@ -11,8 +11,8 @@ import { encodeCp1251 } from './core/cp1251';
 import { parseBytecodeHeader, type BytecodeHeader, type DecompileOptions } from './core/decompiler';
 import { decodeLuaSource } from './core/fileDecode';
 import { formatBytes } from './core/format';
+import { applyPatchesAndCompile } from './core/patchPipeline';
 import {
-  applyPatches,
   detectSourceRegion,
   normalizePatchOptions,
   parseScriptVersion,
@@ -136,24 +136,28 @@ export default function App() {
     async (rawSource: string) => {
       setStage('patching');
       setMessage('Применение патчей…');
-      const patched = applyPatches(rawSource, patchOptions);
-      setPatchResult(patched);
-      setSource(patched.source);
+      const outcome = await applyPatchesAndCompile(rawSource, patchOptions, compileSource, () => {
+        setStage('compiling');
+        setMessage('Компиляция…');
+      });
+      setPatchResult(outcome.patched);
       setSourceVersion((value) => value + 1);
-      if (patched.warnings.length > 0) {
+      if (!outcome.ok) {
+        setSource(rawSource);
+        setCompiled(null);
+        setCompiledHeader(null);
+        setAutoDownload(false);
         setStage('error');
-        setError(`Патчи не применены: ${patched.warnings.join('; ')}`);
+        setError(outcome.error);
         return;
       }
-
-      setStage('compiling');
-      setMessage('Компиляция…');
-      const result = await compileSource(patched.source);
-      setCompiled(result.bytecode);
-      setCompiledHeader(parseBytecodeHeader(result.bytecode));
-      setTimings((previous) => ({ ...previous, compile: result.elapsedMs }));
+      setSource(outcome.patched.source);
+      setCompiled(outcome.compiled);
+      setCompiledHeader(parseBytecodeHeader(outcome.compiled));
+      setTimings((previous) => ({ ...previous, compile: outcome.elapsedMs }));
       setStage('done');
-      setMessage(`Байткод собран: ${formatBytes(result.bytecode.length)}`);
+      setError(null);
+      setMessage(`Байткод собран: ${formatBytes(outcome.compiled.length)}`);
     },
     [compileSource, patchOptions],
   );
@@ -256,30 +260,41 @@ export default function App() {
     if (fileBytes && fileHeader?.valid) await runPipeline(fileBytes, fileName);
   }, [fileBytes, fileHeader, fileName, runPipeline]);
 
-  const handleApplyPatches = useCallback(() => {
+  const handleApplyPatches = useCallback(async () => {
     if (!baseSource) return;
-    const patched = applyPatches(baseSource, patchOptions);
-    setPatchResult(patched);
-    setSource(patched.source);
-    setSourceVersion((value) => value + 1);
+    setAutoDownload(false);
+    setError(null);
+    setPatchResult(null);
     setCompiled(null);
     setCompiledHeader(null);
     setTimings((previous) => ({ decompile: previous.decompile }));
-    if (patched.warnings.length > 0) {
+    setStage('patching');
+    setMessage('Применение патчей…');
+    const outcome = await applyPatchesAndCompile(baseSource, patchOptions, compileSource, () => {
+      setStage('compiling');
+      setMessage('Компиляция…');
+    });
+    setPatchResult(outcome.patched);
+    setSourceVersion((value) => value + 1);
+    if (!outcome.ok) {
+      setSource(baseSource);
       setStage('error');
-      setError(`Патчи не применены: ${patched.warnings.join('; ')}`);
+      setError(outcome.error);
       return;
     }
-    setStage('patched');
-    setError(null);
-    if (patched.applied.length > 0) {
-      setMessage('Патчи применены. Нажмите «Скомпилировать» для .luac');
-    } else if (patched.skipped.length > 0) {
+    setSource(outcome.patched.source);
+    setCompiled(outcome.compiled);
+    setCompiledHeader(parseBytecodeHeader(outcome.compiled));
+    setTimings((previous) => ({ ...previous, compile: outcome.elapsedMs }));
+    setStage('done');
+    if (outcome.patched.applied.length > 0) {
+      setMessage(`Патчи применены, байткод собран: ${formatBytes(outcome.compiled.length)}`);
+    } else if (outcome.patched.skipped.length > 0) {
       setMessage('Выбранные патчи уже есть в исходнике');
     } else {
       setMessage('Патчи не выбраны');
     }
-  }, [baseSource, patchOptions]);
+  }, [baseSource, compileSource, patchOptions]);
 
   const handleCompile = useCallback(async () => {
     const text = readEditorValue();
@@ -340,9 +355,31 @@ export default function App() {
     }
   }, [readEditorValue]);
 
-  const handleDownloadSource = useCallback(() => {
-    downloadBlob(encodeCp1251(readEditorValue()), 'arztools.patched.lua', 'application/octet-stream');
-  }, [readEditorValue]);
+  const handleDownloadSource = useCallback(async () => {
+    const text = readEditorValue();
+    if (!text) return;
+    if (!compiled) {
+      setError(null);
+      setStage('compiling');
+      setMessage('Проверка синтаксиса…');
+      try {
+        const result = await compileSource(text);
+        setCompiled(result.bytecode);
+        setCompiledHeader(parseBytecodeHeader(result.bytecode));
+        setTimings((previous) => ({ ...previous, compile: result.elapsedMs }));
+        setStage('done');
+        setMessage(`Байткод собран: ${formatBytes(result.bytecode.length)}`);
+      } catch (caught) {
+        const reason = caught instanceof Error ? caught.message : String(caught);
+        setCompiled(null);
+        setCompiledHeader(null);
+        setStage('error');
+        setError(`Исходник не компилируется: ${reason}`);
+        return;
+      }
+    }
+    downloadBlob(encodeCp1251(text), 'arztools.patched.lua', 'application/octet-stream');
+  }, [compiled, compileSource, readEditorValue]);
 
   const handleDownloadBytecode = useCallback(() => {
     const effectiveRegion = detectedRegion !== 'unknown' ? detectedRegion : regionId;
